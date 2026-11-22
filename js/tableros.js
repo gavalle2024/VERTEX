@@ -12,10 +12,14 @@
   let formularioInicial = '';
   let tarjetasSeleccionadas = new Set();
   let arrastre = null;
+  let cuadroAutoScroll = null;
+  let puntoAutoScroll = null;
+  let tiempoAutoScroll = null;
   let seccionAcordeonAbierta = 'tableros';
   const coloresInsertados = new Set();
   let hojaColores = null;
   let avisoColores = false;
+  let origenFichaTablero = null;
   const $ = id => document.getElementById(id);
   const e = valor => PSA.escapeHtml(valor);
   const dialog = () => $('trabajo-dialog');
@@ -62,6 +66,57 @@
     return ' ' + clase;
   }
 
+  function _claseColorLista(color) {
+    if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return '';
+    const hex = color.toLowerCase();
+    const componentes = [1, 3, 5].map(i => {
+      const canal = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return canal <= 0.04045 ? canal / 12.92 : ((canal + 0.055) / 1.055) ** 2.4;
+    });
+    const luminancia = 0.2126 * componentes[0] + 0.7152 * componentes[1] + 0.0722 * componentes[2];
+    const clase = 'work-list-color-' + hex.slice(1);
+    if (!coloresInsertados.has(clase)) {
+      try {
+        if (!hojaColores) {
+          const candidata = new CSSStyleSheet();
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, candidata];
+          hojaColores = candidata;
+        }
+        hojaColores.insertRule(`:root .kanban-list-header.${clase}{background:${hex};color:${luminancia > 0.179 ? '#000' : '#fff'}}`, coloresInsertados.size);
+        coloresInsertados.add(clase);
+        avisoColores = false;
+      } catch (error) {
+        if (!avisoColores) console.warn('[PSA.Tableros] No se pudo aplicar el color de etapa:', error);
+        avisoColores = true;
+        return '';
+      }
+    }
+    return ' work-list-custom ' + clase;
+  }
+
+  function _cerrarFichaTablero(enfocar = false) {
+    const origen = origenFichaTablero;
+    if (origen) origen.setAttribute('aria-expanded', 'false');
+    origenFichaTablero = null;
+    $('tablero-ficha').hidden = true;
+    if (enfocar && origen?.isConnected && $('v-tableros').classList.contains('active')) origen.focus({ preventScroll: true });
+  }
+
+  function _abrirFichaTablero(boton, enfocar = true) {
+    const tablero = PSA.Trabajo.getTableros().find(fila => fila.id === boton.dataset.id);
+    if (!tablero) throw new Error('El tablero ya no existe.');
+    if (origenFichaTablero) origenFichaTablero.setAttribute('aria-expanded', 'false');
+    origenFichaTablero = boton;
+    $('tablero-ficha-contenido').innerHTML = `<h3 id="tablero-ficha-titulo">${e(tablero.nombre)}</h3>
+      <dl><div class="calendar-info-field"><dt>Descripción</dt><dd class="preserve-text">${e(tablero.descripcion || 'Sin descripción.')}</dd></div></dl>`;
+    const ficha = $('tablero-ficha');
+    ficha.hidden = false;
+    if (enfocar) ficha.scrollTop = 0;
+    boton.setAttribute('aria-expanded', 'true');
+    PSA.FichaInformativa.posicionar(ficha, boton);
+    if (enfocar) ficha.focus({ preventScroll: true });
+  }
+
   function _boton(texto, accion, id, deshabilitado = false) {
     return `<button type="button" class="btn btn-ghost btn-sm" data-accion="${accion}"
       data-id="${e(id)}"${deshabilitado ? ' disabled' : ''}>${e(texto)}</button>`;
@@ -75,8 +130,24 @@
     </button>`;
   }
 
+  function _botonMenuEtapa(texto, accion, id, icono, deshabilitado = false) {
+    return `<button type="button" class="work-list-menu-action" data-accion="${accion}"
+      data-id="${e(id)}" aria-label="${e(texto)}"${deshabilitado ? ' disabled' : ''}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icono}</svg>
+      <span class="work-list-menu-tooltip" aria-hidden="true">${e(texto)}</span>
+    </button>`;
+  }
+
   function _opciones(filas, valor, nombre = 'nombre') {
     return filas.map(fila => `<option value="${e(fila.id)}"${fila.id === valor ? ' selected' : ''}>${e(fila[nombre])}</option>`).join('');
+  }
+
+  function _botonTablero(texto, accion, id, icono, deshabilitado = false) {
+    return `<button type="button" class="board-preview-action" data-accion="${accion}"
+      data-id="${e(id)}" aria-label="${e(texto)}"${deshabilitado ? ' disabled' : ''}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icono}</svg>
+      <span class="board-preview-tooltip" aria-hidden="true">${e(texto)}</span>
+    </button>`;
   }
 
   function _seleccion(id, filas) {
@@ -247,6 +318,9 @@
             tarjeta.completada ? 'Vencimiento cumplido · ' :
               tarjeta.vencimiento <= fechaProxima ? 'Vence pronto · ' : 'Vence · '
         }${tarjeta.vencimiento ? e(PSA.formatFecha(tarjeta.vencimiento)) : ''}</p>
+        ${tarjeta.seguimiento_pendientes ? `<button type="button" class="work-follow-up" data-accion="seguimiento-tarjeta"
+          data-id="${e(tarjeta.id)}" aria-label="Seguimiento de ${e(tarjeta.titulo)}: ${tarjeta.seguimiento_pendientes} pendientes">
+          ${tarjeta.seguimiento_pendientes} pendientes</button>` : ''}
       </div>
       ${(tarjeta.inicio || etiquetasHTML || tarjeta.completada || tarjeta.archivada) ? `<details class="work-card-more">
         <summary>Más información</summary>
@@ -274,7 +348,6 @@
     const bloqueado = _bloqueado(tablero);
     $('tablero-proyecto').textContent = 'Proyecto: ' + (proyecto ? proyecto.nombre : 'No disponible');
     $('tablero-titulo').textContent = tablero.nombre;
-    $('tablero-descripcion').textContent = tablero.descripcion;
     $('tablero-fechas').textContent = 'Creado: ' + new Date(tablero.created_at).toLocaleString('es-AR') +
       ' · Modificado: ' + new Date(tablero.updated_at).toLocaleString('es-AR');
     $('tablero-aviso').textContent = bloqueado
@@ -332,7 +405,7 @@
       const tarjetasActivas = contenidoCompleto.filter(t => !t.archivada);
       return `<section class="kanban-list${lista.categoria === 'bloqueado' ? ' work-blocked' : ''}"
         data-list-id="${e(lista.id)}" data-inactive="${inactiva ? 'true' : 'false'}" aria-label="${e(lista.nombre)}">
-        <header class="kanban-list-header">
+        <header class="kanban-list-header${_claseColorLista(lista.color)}">
           <div class="kanban-list-heading">
             <h3>${e(lista.nombre)}${lista.archivado ? ' · Archivada' : ''}</h3>
             <p class="work-meta">${contenido.length} ${contenido.length === 1 ? 'tarjeta visible' : 'tarjetas visibles'}</p>
@@ -340,12 +413,19 @@
           <details class="work-list-menu">
             <summary aria-label="Acciones de la etapa ${e(lista.nombre)}" title="Acciones de etapa">⋮</summary>
             <div class="work-list-menu-panel" aria-label="Acciones de etapa">
-              ${_boton('Editar etapa', 'lista', lista.id, inactiva || PSA.DB.ocupado)}
-              ${_boton('Ordenar etapa antes', 'lista-anterior', lista.id, inactiva || indice <= 0 || PSA.DB.ocupado)}
-              ${_boton('Ordenar etapa después', 'lista-siguiente', lista.id, inactiva || indice === activas.length - 1 || PSA.DB.ocupado)}
-              ${_boton('Seleccionar todas las tarjetas (' + movibles.length + ')', 'seleccionar-etapa', lista.id,
+              ${_botonMenuEtapa('Editar etapa', 'lista', lista.id,
+                '<path d="m4 20 4.2-1 10.6-10.6a2 2 0 0 0-2.8-2.8L5.4 16.2 4 20ZM14.5 7.1l2.8 2.8"/>', inactiva || PSA.DB.ocupado)}
+              ${_botonMenuEtapa('Cambiar color', 'color-lista', lista.id,
+                '<circle cx="12" cy="12" r="9"/><path d="M7 10h.01M10 6h.01M15 7h.01M17 11h.01M12 17c-2-2 0-4 2-3 3 2 4 0 4-2"/>', inactiva || PSA.DB.ocupado)}
+              ${_botonMenuEtapa('Ordenar etapa antes', 'lista-anterior', lista.id,
+                '<path d="M19 12H5m6-6-6 6 6 6"/>', inactiva || indice <= 0 || PSA.DB.ocupado)}
+              ${_botonMenuEtapa('Ordenar etapa después', 'lista-siguiente', lista.id,
+                '<path d="M5 12h14m-6-6 6 6-6 6"/>', inactiva || indice === activas.length - 1 || PSA.DB.ocupado)}
+              ${_botonMenuEtapa('Seleccionar todas las tarjetas (' + movibles.length + ')', 'seleccionar-etapa', lista.id,
+                '<rect x="3" y="3" width="14" height="14" rx="2"/><path d="m6 10 3 3 5-6m7 0v12a2 2 0 0 1-2 2H7"/>',
                 inactiva || !movibles.length || PSA.DB.ocupado)}
-              ${_boton(lista.archivado ? 'Reactivar etapa' : 'Archivar etapa', 'archivo-lista', lista.id, bloqueado || PSA.DB.ocupado)}
+              ${_botonMenuEtapa(lista.archivado ? 'Reactivar etapa' : 'Archivar etapa', 'archivo-lista', lista.id,
+                '<path d="M4 8h16v12H4V8Zm-1-4h18v4H3V4Zm6 8h6"/>', bloqueado || PSA.DB.ocupado)}
             </div>
           </details>
         </header>
@@ -478,6 +558,113 @@
         'drop-valid', 'drop-target', 'drop-invalid', 'drop-before', 'drop-after', 'drop-end', 'work-dragging'));
   }
 
+  function _detenerAutoScroll() {
+    if (cuadroAutoScroll !== null) cancelAnimationFrame(cuadroAutoScroll);
+    cuadroAutoScroll = null;
+    puntoAutoScroll = null;
+    tiempoAutoScroll = null;
+  }
+
+  function _destinoAutoScroll() {
+    if (!puntoAutoScroll) return null;
+    const { x, y, elemento } = puntoAutoScroll;
+    if (x < 0 || x > window.innerWidth || y < 0 || y > window.innerHeight) return null;
+    const pagina = document.scrollingElement;
+    const contenedores = [];
+    for (let contenedor = elemento; contenedor && contenedor !== pagina; contenedor = contenedor.parentElement) {
+      if (/^(auto|scroll)$/.test(getComputedStyle(contenedor).overflowY) &&
+          contenedor.scrollHeight > contenedor.clientHeight) contenedores.push(contenedor);
+    }
+    if (pagina) contenedores.push(pagina);
+    for (const contenedor of contenedores) {
+      const rectangulo = contenedor === pagina
+        ? { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
+        : contenedor.getBoundingClientRect();
+      const superior = Math.max(0, rectangulo.top);
+      const inferior = Math.min(window.innerHeight, rectangulo.bottom);
+      if (inferior <= superior || x < rectangulo.left || x > rectangulo.right || y < superior || y > inferior) continue;
+      const margen = Math.min(80, (inferior - superior) / 3);
+      const intensidad = y < superior + margen ? -(1 - (y - superior) / margen)
+        : y > inferior - margen ? 1 - (inferior - y) / margen : 0;
+      if ((intensidad < 0 && contenedor.scrollTop > 0) ||
+          (intensidad > 0 && contenedor.scrollTop < contenedor.scrollHeight - contenedor.clientHeight - 1)) {
+        return { contenedor, velocidad: intensidad * 600 };
+      }
+    }
+    return null;
+  }
+
+  function _destinoHorizontalAutoScroll() {
+    if (!puntoAutoScroll) return null;
+    const { x, y } = puntoAutoScroll;
+    const contenedor = $('tablero-columnas');
+    if (!/^(auto|scroll)$/.test(getComputedStyle(contenedor).overflowX) ||
+        contenedor.scrollWidth <= contenedor.clientWidth) return null;
+    const rectangulo = contenedor.getBoundingClientRect();
+    const izquierda = Math.max(0, rectangulo.left);
+    const derecha = Math.min(window.innerWidth, rectangulo.right);
+    const superior = Math.max(0, rectangulo.top);
+    const inferior = Math.min(window.innerHeight, rectangulo.bottom);
+    if (derecha <= izquierda || inferior <= superior || x < izquierda || x > derecha || y < superior || y > inferior) return null;
+    const margen = Math.min(80, (derecha - izquierda) / 3);
+    const intensidad = x < izquierda + margen ? -(1 - (x - izquierda) / margen)
+      : x > derecha - margen ? 1 - (derecha - x) / margen : 0;
+    if ((intensidad < 0 && contenedor.scrollLeft > 0) ||
+        (intensidad > 0 && contenedor.scrollLeft < contenedor.scrollWidth - contenedor.clientWidth - 1)) {
+      return { contenedor, velocidad: intensidad * 600 };
+    }
+    return null;
+  }
+
+  function _desplazamientosAutoScroll() {
+    const desplazamientos = new Map();
+    const vertical = _destinoAutoScroll();
+    if (vertical) desplazamientos.set(vertical.contenedor, { top: vertical.velocidad, left: 0 });
+    const horizontal = _destinoHorizontalAutoScroll();
+    if (horizontal) {
+      const desplazamiento = desplazamientos.get(horizontal.contenedor) || { top: 0, left: 0 };
+      desplazamiento.left = horizontal.velocidad;
+      desplazamientos.set(horizontal.contenedor, desplazamiento);
+    }
+    return desplazamientos;
+  }
+
+  function _avanzarAutoScroll(tiempo) {
+    cuadroAutoScroll = null;
+    if (!arrastre || arrastre.soltada || arrastre.guardando || document.hidden) {
+      _detenerAutoScroll();
+      return;
+    }
+    const desplazamientos = _desplazamientosAutoScroll();
+    if (!desplazamientos.size) {
+      _detenerAutoScroll();
+      return;
+    }
+    const transcurrido = tiempoAutoScroll === null ? 16 : Math.min(32, Math.max(0, tiempo - tiempoAutoScroll));
+    tiempoAutoScroll = tiempo;
+    desplazamientos.forEach((velocidad, contenedor) => {
+      contenedor.scrollBy({
+        top: velocidad.top * transcurrido / 1000,
+        left: velocidad.left * transcurrido / 1000,
+        behavior: 'instant'
+      });
+    });
+    cuadroAutoScroll = requestAnimationFrame(_avanzarAutoScroll);
+  }
+
+  function _actualizarAutoScroll(event) {
+    if (!arrastre || arrastre.soltada || arrastre.guardando) return;
+    puntoAutoScroll = {
+      x: event.clientX, y: event.clientY,
+      elemento: event.target instanceof Element ? event.target : document.documentElement
+    };
+    if (!_desplazamientosAutoScroll().size) {
+      _detenerAutoScroll();
+    } else if (cuadroAutoScroll === null) {
+      cuadroAutoScroll = requestAnimationFrame(_avanzarAutoScroll);
+    }
+  }
+
   function _iniciarArrastre(event) {
     const controlador = event.target.closest('.work-drag-handle');
     if (!controlador) return;
@@ -501,6 +688,7 @@
       return;
     }
     const listas = PSA.Trabajo.getListas(tableroId);
+    _detenerAutoScroll();
     arrastre = {
       id: fila.id,
       titulo: fila.titulo,
@@ -578,6 +766,7 @@
   }
 
   async function _confirmarArrastre(event) {
+    _detenerAutoScroll();
     if (!arrastre || arrastre.guardando) return;
     const estado = arrastre;
     estado.guardando = true;
@@ -626,6 +815,7 @@
   }
 
   function _finalizarArrastre() {
+    _detenerAutoScroll();
     if (!arrastre) return;
     const estado = arrastre;
     _limpiarIndicadoresArrastre();
@@ -658,6 +848,7 @@
 
   function render() {
     try {
+      const fichaId = origenFichaTablero?.dataset.id;
       _renderCatalogos();
       const proyectos = PSA.DB.getProyectos();
       _seleccion('tableros-proyecto', proyectos);
@@ -669,18 +860,31 @@
         const proyecto = proyectos.find(p => p.id === t.proyecto_id);
         const bloqueado = _bloqueado(t);
         return `<article class="board-preview">
-          <h3>${e(t.nombre)}${t.archivado ? ' · Archivado' : ''}</h3>
-          <p>Proyecto: ${e(proyecto ? proyecto.nombre : 'No disponible')}</p>
-          <p class="preserve-text">${e(t.descripcion)}</p>
-          <div class="actions">
-            ${_boton('Abrir tablero', 'abrir', t.id, PSA.DB.ocupado)}
-            ${_boton('Editar tablero', 'tablero', t.id, bloqueado || PSA.DB.ocupado)}
-            ${_boton(t.archivado ? 'Restaurar tablero' : 'Archivar tablero', 'archivo-tablero', t.id,
+          <div class="board-preview-heading">
+          <div class="board-preview-name"><h3>${e(t.nombre)}${t.archivado ? ' · Archivado' : ''}</h3>
+            <button type="button" class="board-info-button" data-accion="info-tablero" data-id="${e(t.id)}"
+              aria-label="Consultar descripción de ${e(t.nombre)}" title="Consultar descripción"
+              aria-controls="tablero-ficha" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+            </button></div>
+          <div class="actions board-preview-actions">
+            ${_botonTablero('Abrir tablero', 'abrir', t.id,
+              '<path d="M3 7V5h6l2 2h10v3M3 7v13h15l3-10H7l-4 10"/>', PSA.DB.ocupado)}
+            ${_botonTablero('Editar tablero', 'tablero', t.id,
+              '<path d="m4 20 4.2-1 10.6-10.6a2 2 0 0 0-2.8-2.8L5.4 16.2 4 20ZM14.5 7.1l2.8 2.8"/>', bloqueado || PSA.DB.ocupado)}
+            ${_botonTablero(t.archivado ? 'Restaurar tablero' : 'Archivar tablero', 'archivo-tablero', t.id,
+              '<path d="M4 8h16v12H4V8Zm-1-4h18v4H3V4Zm6 8h6"/>',
               !proyecto || !!proyecto.archivado || PSA.DB.ocupado)}
-          </div></article>`;
+          </div></div><p>Proyecto: ${e(proyecto ? proyecto.nombre : 'No disponible')}</p></article>`;
       }).join('') || '<p class="empty">No hay tableros para esta selección. Cree uno asociado a un proyecto activo o incluya los archivados.</p>';
       document.querySelector('[data-accion="nuevo-tablero"]').disabled = !proyectos.some(p => !p.archivado) || PSA.DB.ocupado;
       if (!proyectos.length) $('tableros-catalogo').innerHTML = '<p class="empty">Primero cree un proyecto en la sección Proyectos. Luego podrá asociarle un tablero.</p>';
+      if (fichaId) {
+        const nuevoOrigen = Array.from($('tableros-catalogo').querySelectorAll('[data-accion="info-tablero"]'))
+          .find(boton => boton.dataset.id === fichaId);
+        if (nuevoOrigen && $('v-tableros').classList.contains('active')) _abrirFichaTablero(nuevoOrigen, false);
+        else _cerrarFichaTablero();
+      }
       $('tableros-error').textContent = '';
       _renderDetalle();
     } catch (error) {
@@ -803,6 +1007,14 @@
             .map(([valor, nombre]) => `<option value="${valor}"${valor === fila.categoria ? ' selected' : ''}>${nombre}</option>`).join('')}</select></label>`;
         contexto = 'Tablero: ' + tablero.nombre + '. El nombre es libre; la categoría no cambia al renombrar.' +
           (tieneTarjetas ? ' La categoría no se modifica mientras existan tarjetas.' : '');
+      } else if (tipo === 'color-lista') {
+        if (!tablero) throw new Error('Abra primero un tablero.');
+        fila = PSA.Trabajo.getListas(tablero.id).find(l => l.id === id);
+        if (!fila) throw new Error('La lista ya no existe.');
+        soloLectura = _bloqueado(tablero) || !!fila.archivado;
+        campos = _campo('color', 'Color del encabezado', fila.color || '#476581', '', 'color') +
+          `<label class="check-label"><input name="predeterminado" type="checkbox"${fila.color ? '' : ' checked'}>Usar color predeterminado</label>`;
+        contexto = 'Etapa: ' + fila.nombre + '. Desmarque la opción predeterminada para aplicar el color elegido.';
       } else if (tipo === 'responsable') {
         fila = id ? PSA.Trabajo.getResponsables().find(r => r.id === id) : {};
         if (!fila) throw new Error('El responsable ya no existe.');
@@ -845,7 +1057,7 @@
       }
       editor = { tipo, fila, soloLectura };
       origenFoco = document.activeElement;
-      const nombres = { responsable: 'responsable', etiqueta: 'etiqueta', tablero: 'tablero', lista: 'lista', tarjeta: 'tarjeta' };
+      const nombres = { responsable: 'responsable', etiqueta: 'etiqueta', tablero: 'tablero', lista: 'lista', tarjeta: 'tarjeta', 'color-lista': 'color de etapa' };
       $('trabajo-dialog-titulo').textContent = (soloLectura ? 'Consultar ' : id ? 'Editar ' : 'Crear ') + nombres[tipo];
       $('trabajo-dialog-contexto').textContent = contexto + (soloLectura ? ' Elemento archivado: solo lectura. Restaure sus contenedores y el elemento para editar.' : '');
       $('trabajo-dialog-campos').innerHTML = campos;
@@ -879,7 +1091,7 @@
     const formulario = new FormData($('trabajo-form'));
     const datos = Object.fromEntries(formulario);
     const { tipo, fila } = editor;
-    const entidad = (tipo === 'tablero' ? 'el ' : 'la ') + tipo;
+    const entidad = tipo === 'color-lista' ? 'el color de etapa' : (tipo === 'tablero' ? 'el ' : 'la ') + tipo;
     const entrada = { ...datos };
     if (fila.id) entrada.id = fila.id;
     if (tipo === 'tablero' && fila.id) entrada.proyecto_id = fila.proyecto_id;
@@ -887,6 +1099,7 @@
       entrada.tablero_id = fila.tablero_id;
       entrada.categoria = datos.categoria || fila.categoria;
     }
+    if (tipo === 'color-lista') entrada.color = datos.predeterminado ? '' : datos.color;
     if (tipo === 'tarjeta') {
       entrada.lista_id = fila.lista_id;
       entrada.responsables = formulario.getAll('responsables').filter(Boolean);
@@ -896,7 +1109,7 @@
     }
     try {
       const metodos = { tablero: 'guardarTablero', lista: 'guardarLista', tarjeta: 'guardarTarjeta',
-        responsable: 'guardarResponsable', etiqueta: 'guardarEtiqueta' };
+        responsable: 'guardarResponsable', etiqueta: 'guardarEtiqueta', 'color-lista': 'guardarLista' };
       const id = await PSA.Trabajo[metodos[tipo]](entrada);
       if (tipo === 'tablero') tableroId = id;
       cerrar(true);
@@ -960,6 +1173,7 @@
     $('tableros-error').textContent = '';
     try {
       if (accion === 'abrir') {
+        _cerrarFichaTablero();
         if (tableroId !== id) tarjetasSeleccionadas.clear();
         tableroId = id;
         _renderDetalle();
@@ -974,9 +1188,12 @@
       else if (accion === 'etiqueta') editar('etiqueta', id);
       else if (accion === 'nueva-lista') editar('lista');
       else if (accion === 'lista') editar('lista', id);
+      else if (accion === 'color-lista') editar('color-lista', id);
+      else if (accion === 'info-tablero') _abrirFichaTablero(boton);
       else if (accion === 'nueva-tarjeta') editar('tarjeta', null, id);
       else if (accion === 'tarjeta') editar('tarjeta', id);
-      else if (accion === 'historial-tarjeta') PSA.Actividad.mostrarTarjeta(id);
+      else if (accion === 'historial-tarjeta') PSA.Seguimiento.abrir(id, 'historial');
+      else if (accion === 'seguimiento-tarjeta') PSA.Seguimiento.abrir(id, 'registros');
       else if (accion.startsWith('archivo-')) await _archivar(accion.slice(8), id);
       else if (accion === 'limpiar-filtros-tarjetas') {
         ['filtro-tarjetas-texto', 'filtro-tarjetas-responsable', 'filtro-tarjetas-etiqueta',
@@ -1031,6 +1248,7 @@
   }
 
   function reiniciar() {
+    _cerrarFichaTablero();
     if (dialog().open) cerrar(true);
     tableroId = null;
     $('tableros-proyecto').value = '';
@@ -1039,6 +1257,28 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    $('tablero-ficha-cerrar').addEventListener('click', () => _cerrarFichaTablero(true));
+    document.addEventListener('click', event => {
+      if ($('tablero-ficha').hidden || $('tablero-ficha').contains(event.target) ||
+          event.target.closest('[data-accion="info-tablero"]') || document.querySelector('dialog[open]')) return;
+      _cerrarFichaTablero();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || $('tablero-ficha').hidden || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      _cerrarFichaTablero(true);
+    });
+    document.addEventListener('scroll', event => {
+      if (origenFichaTablero && !$('tablero-ficha').contains(event.target))
+        PSA.FichaInformativa.posicionar($('tablero-ficha'), origenFichaTablero);
+    }, true);
+    window.addEventListener('resize', () => {
+      if (origenFichaTablero) PSA.FichaInformativa.posicionar($('tablero-ficha'), origenFichaTablero);
+    });
+    new MutationObserver(() => {
+      if (!$('v-tableros').classList.contains('active')) _cerrarFichaTablero();
+    }).observe($('v-tableros'), { attributes: true, attributeFilter: ['class'] });
     $('v-tableros').addEventListener('click', _accion);
     _abrirSeccionAcordeon(seccionAcordeonAbierta);
     $('v-tableros').addEventListener('click', event => {
@@ -1056,6 +1296,7 @@
     });
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
+      if (arrastre && !arrastre.soltada) _finalizarArrastre();
       const menu = document.querySelector('.work-card-menu[open], .work-list-menu[open]');
       if (!menu) return;
       const resumen = menu.querySelector('summary');
@@ -1070,6 +1311,17 @@
     $('tablero-columnas').addEventListener('dragover', _actualizarDestinoArrastre);
     $('tablero-columnas').addEventListener('drop', _confirmarArrastre);
     $('tablero-columnas').addEventListener('dragend', _finalizarArrastre);
+    document.addEventListener('dragover', _actualizarAutoScroll, true);
+    document.addEventListener('drop', _detenerAutoScroll, true);
+    document.addEventListener('dragend', _finalizarArrastre);
+    document.addEventListener('dragleave', event => {
+      if (event.clientX <= 0 || event.clientX >= window.innerWidth ||
+          event.clientY <= 0 || event.clientY >= window.innerHeight) _detenerAutoScroll();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) _finalizarArrastre();
+    });
+    window.addEventListener('blur', _finalizarArrastre);
     $('tablero-columnas').addEventListener('dragleave', event => {
       const lista = event.target.closest('.kanban-list');
       if (lista && !lista.contains(event.relatedTarget)) lista.classList.remove('drop-target', 'drop-invalid');
@@ -1112,6 +1364,10 @@
     $('ver-responsables-inactivos').addEventListener('change', render);
     $('ver-etiquetas-inactivas').addEventListener('change', render);
     $('trabajo-form').addEventListener('change', event => {
+      if (editor?.tipo === 'color-lista' && event.target.name === 'color') {
+        $('trabajo-form').elements.namedItem('predeterminado').checked = false;
+        return;
+      }
       if (event.target.name !== 'responsables') return;
       const seleccionados = Array.from(event.target.selectedOptions, opcion => opcion.value);
       $('trabajo-form').elements.namedItem('responsable_id').value = seleccionados[0] || '';

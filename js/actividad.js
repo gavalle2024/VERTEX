@@ -37,6 +37,9 @@
   function _textoEvento(evento) {
     const datos = _datos(evento);
     const tipo = evento.tipo;
+    if (tipo === 'seguimiento_creado') return 'Se creó un registro de seguimiento.';
+    if (tipo === 'seguimiento_modificado') return 'Se modificó un registro de seguimiento.';
+    if (tipo === 'seguimiento_eliminado') return 'Se eliminó un registro de seguimiento; se conserva su auditoría.';
     if (tipo === 'tarjeta_creada') return evento.detalle;
     if (tipo === 'titulo_cambiado' && datos) return `El título cambió de «${datos.anterior}» a «${datos.actual}».`;
     if (tipo === 'descripcion_cambiada') return 'Se modificó la descripción.';

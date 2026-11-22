@@ -40,6 +40,7 @@ VERTEX/
 │   ├── migraciones.js      # DDL, esquema versionado y validación; cargar antes de db.js
 │   ├── trabajo.js          # API relacional; cargar después de db.js
 │   ├── proyectos.js        # CRUD y renderizado de la tabla de proyectos
+│   ├── ficha-informativa.js # Posicionamiento compartido de fichas flotantes
 │   ├── tableros.js         # Kanban, catálogos, búsqueda/filtros y diálogo único
 │   ├── calendario.js       # Vistas mensual/semanal/agenda y fechas locales
 │   ├── actividad.js        # Consulta paginada del historial persistido
@@ -68,7 +69,7 @@ Todo el código usa el objeto global `window.PSA` para evitar colisiones:
 | Símbolo | Definido en | Descripción |
 |---------|-------------|-------------|
 | `PSA.DB` | `js/db.js` | API de base de datos (SQLite + FSA; configuración en IndexedDB) |
-| `PSA.Esquema` | `js/migraciones.js` | Esquema 3 y migraciones versionadas 0 → 1 → 2 → 3 |
+| `PSA.Esquema` | `js/migraciones.js` | Esquema 5 y migraciones versionadas 0 → 1 → 2 → 3 → 4 → 5 |
 | `PSA.Trabajo` | `js/trabajo.js` | Entidades relacionales, archivo, asignaciones, orden y actividad |
 | `PSA.gestionarConexionDB(elegirCarpeta)` | `js/app.js` | Selecciona carpeta o reconecta la base (requiere gesto del usuario) |
 | `PSA.Proyectos` | `js/proyectos.js` | CRUD + renderizado de proyectos |
@@ -140,6 +141,7 @@ El orden en `index.html` es crítico:
 <script src="js/db.js"></script>       <!-- define PSA.DB -->
 <script src="js/trabajo.js"></script>  <!-- define PSA.Trabajo -->
 <script src="js/proyectos.js"></script> <!-- define PSA.Proyectos -->
+<script src="js/ficha-informativa.js"></script> <!-- posicionamiento compartido -->
 <script src="js/tableros.js"></script> <!-- define PSA.Tableros -->
 <script src="js/calendario.js"></script> <!-- define PSA.Calendario -->
 <script src="js/actividad.js"></script> <!-- define PSA.Actividad -->
@@ -151,7 +153,7 @@ El orden en `index.html` es crítico:
 
 ## Modelo de datos
 
-El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión `PRAGMA user_version=3`. Ver `docs/migraciones.md` para las nueve tablas y sus relaciones. Campos históricos de `proyectos`, que se conservan:
+El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión `PRAGMA user_version=5`. Ver `docs/migraciones.md` para las tablas y sus relaciones. Campos históricos de `proyectos`, que se conservan:
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
@@ -205,7 +207,7 @@ El panel fase 7 es de lectura y no modifica el esquema. Filtra entidades archiva
 - Las fases 2 a 8 están implementadas; Mis tareas, historial visual ampliado de proyectos y soporte táctil siguen pendientes. El panel, calendario e historial básico están disponibles en la navegación.
 
 - No hay fallback a localStorage ni migración automática de proyectos antiguos.
-- Las migraciones de esquema SQLite 0 → 1 → 2 → 3 y 1 → 2 → 3, 2 → 3 requieren consentimiento y respaldo. No confundirlas con migración de formatos localStorage.
+- Las migraciones de esquema SQLite hasta 5 requieren consentimiento y respaldo para archivos existentes. No confundirlas con migración de formatos localStorage.
 - Se restauran los handles de archivo anteriores y los nuevos registros `{archivo, carpeta}`.
 - Cambiar de carpeta abre su base: no mueve ni fusiona proyectos. Crear una base vacía requiere confirmación.
 - Si falla el selector, la carga o la escritura, conservar los datos confirmados y permitir reintentar. Informar errores de IndexedDB: la conexión actual puede funcionar aunque no se recuerde su ubicación.
@@ -245,3 +247,5 @@ El panel fase 7 es de lectura y no modifica el esquema. Filtra entidades archiva
 ## Tema visual
 
 El tema claro/oscuro se administra mediante `PSA.Tema` en `js/app.js`, el atributo `data-theme` del elemento raíz y variables/overrides CSS en `css/styles.css`. La preferencia se guarda en `localStorage` (`vertex-theme`); el valor predeterminado es `light`. No usar estilos inline ni cambiar datos SQLite al alternar el tema.
+
+El color personalizado de cada encabezado Kanban reside en `listas.color`: vacío significa predeterminado y `#RRGGBB` significa personalizado. Mantener el contraste calculado y no aplicarlo a las tarjetas.

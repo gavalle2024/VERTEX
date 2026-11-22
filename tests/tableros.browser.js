@@ -82,6 +82,90 @@ window.prepararPruebaTableros = async function (datos = []) {
   if (!PSA.DB.tieneArchivo) throw new Error('No se conectó la base de prueba.');
 };
 
+window.probarPresentacionTableros = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  await prepararPruebaTableros();
+  document.getElementById('p-nombre').value = 'Proyecto sintético';
+  document.getElementById('p-responsable').value = 'Responsable';
+  document.getElementById('p-inicio').value = '2026-01-01';
+  await PSA.Proyectos.guardarProyecto();
+  const proyecto = PSA.DB.getProyectos()[0];
+  const a = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Primer tablero', descripcion: 'Descripción <b>primera</b>\ncompleta' });
+  const b = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Segundo tablero', descripcion: 'Descripción segunda' });
+  const listas = PSA.Trabajo.getListas(a);
+  await PSA.Trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Tarjeta', descripcion: 'Descripción privada de tarjeta',
+    inicio: '2026-01-01', vencimiento: '2026-12-01' });
+  PSA.cambiarTab('v-tableros', 'v-tableros');
+  PSA.Tableros.render();
+  const accion = (nombre, id) => document.querySelector(`[data-accion="${nombre}"][data-id="${CSS.escape(id)}"]`);
+  const ficha = document.getElementById('tablero-ficha');
+  accion('info-tablero', a).click();
+  check(!ficha.hidden && ficha.textContent.includes('Descripción <b>primera</b>\ncompleta') &&
+    !ficha.querySelector('b') && !document.getElementById('trabajo-dialog').open, 'Ficha muestra texto completo escapado sin editor');
+  accion('info-tablero', b).click();
+  check(ficha.textContent.includes('Descripción segunda') && accion('info-tablero', a).getAttribute('aria-expanded') === 'false',
+    'Ficha cambia de tablero');
+  const rect = ficha.getBoundingClientRect();
+  check(rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+    'Ficha dentro del viewport');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check(ficha.hidden && document.activeElement === accion('info-tablero', b), 'Escape cierra y devuelve el foco');
+  accion('info-tablero', a).click();
+  document.body.click();
+  check(ficha.hidden, 'Clic exterior cierra la ficha');
+  const encabezado = document.querySelector('.board-preview-heading');
+  const titulo = encabezado.querySelector('h3').getBoundingClientRect();
+  const botones = Array.from(encabezado.querySelectorAll('.board-preview-actions button'));
+  check(botones.length === 3 && botones.every(boton => {
+    const r = boton.getBoundingClientRect();
+    return r.left >= titulo.right && r.top < titulo.bottom && r.bottom > titulo.top && r.right <= innerWidth;
+  }), 'Nombre y acciones comparten línea sin desbordar');
+  accion('abrir', a).click();
+  check(!document.getElementById('tablero-detalle').textContent.includes('Descripción <b>primera') &&
+    !document.querySelector('.work-card').textContent.includes('Descripción privada de tarjeta') &&
+    document.querySelector('.work-card').textContent.includes('Tarjeta'), 'Detalle y tarjeta ocultan solo las descripciones');
+  const cambiar = async (id, color, predeterminado = false) => {
+    accion('color-lista', id).click();
+    const form = document.getElementById('trabajo-form');
+    const input = form.elements.namedItem('color');
+    input.value = color;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    form.elements.namedItem('predeterminado').checked = predeterminado;
+    form.requestSubmit();
+    for (let i = 0; i < 1000 && document.getElementById('trabajo-dialog').open; i++) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    if (document.getElementById('trabajo-dialog').open) throw new Error('No se guardó el color de etapa.');
+  };
+  for (const [indice, color, texto] of [[0, '#ffffff', 'rgb(0, 0, 0)'], [1, '#000000', 'rgb(255, 255, 255)'], [2, '#777777', 'rgb(0, 0, 0)']]) {
+    await cambiar(listas[indice].id, color);
+    for (const tema of ['light', 'dark']) {
+      document.documentElement.dataset.theme = tema;
+      const lista = document.querySelector(`.kanban-list[data-list-id="${CSS.escape(listas[indice].id)}"]`);
+      const cabecera = lista.querySelector('.kanban-list-header');
+      const colorTexto = getComputedStyle(cabecera.querySelector('h3')).color;
+      check(getComputedStyle(cabecera).backgroundColor === `rgb(${parseInt(color.slice(1, 3), 16)}, ${parseInt(color.slice(3, 5), 16)}, ${parseInt(color.slice(5, 7), 16)})` &&
+        colorTexto === texto && getComputedStyle(cabecera.querySelector('.work-meta')).color === texto &&
+        getComputedStyle(cabecera.querySelector('summary')).color === texto &&
+        getComputedStyle(lista.querySelector('.work-card') || lista.querySelector('.work-cards')).backgroundColor !== getComputedStyle(cabecera).backgroundColor,
+      'Color ' + color + ' y contraste en tema ' + tema);
+    }
+  }
+  await cambiar(listas[0].id, '#ffffff', true);
+  check(PSA.Trabajo.getListas(a)[0].color === '' && PSA.Trabajo.getListas(a)[1].color === '#000000',
+    'Restablecimiento independiente');
+  accion('abrir', b).click();
+  accion('abrir', a).click();
+  check(PSA.Trabajo.getListas(a)[1].color === '#000000' &&
+    document.querySelector(`.kanban-list[data-list-id="${CSS.escape(listas[1].id)}"] .work-list-custom`),
+  'Color conservado al cambiar de tablero');
+  return { resultados, archivo: Array.from(window.__archivoPruebaTableros.datos), tablero: a, lista: listas[1].id };
+};
+
 window.probarPersistenciaA3 = async function () {
   const resultados = [];
   const check = (valor, nombre) => {
@@ -190,7 +274,7 @@ window.probarBackupsB1B2 = async function () {
   const intacta = () => file.datos.length === bytes.length && file.datos.every((valor, indice) => valor === bytes[indice]);
   try {
     const resultado = await PSA.DB.crearBackup();
-    check(resultado.ok && resultado.versionEsquema === 3 && resultado.tamano === bytes.length,
+    check(resultado.ok && resultado.versionEsquema === PSA.Esquema.VERSION && resultado.tamano === bytes.length,
       'B1 browser: respaldo escrito, cerrado y validado');
     check(destino.datos.length === bytes.length && destino.datos.every((valor, indice) => valor === bytes[indice]),
       'B1 browser: bytes corresponden al estado confirmado');
@@ -233,6 +317,182 @@ window.probarBackupsB1B2 = async function () {
     window.removeEventListener('psa:backup-state', registrar);
   }
   return { resultados, archivo: Array.from(destino.datos), proyectoId: proyecto.id };
+};
+
+window.probarSeguimientoTarjeta = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => { if (!valor) throw new Error(nombre); resultados.push(nombre); };
+  const $ = id => document.getElementById(id);
+  const campo = nombre => $('seguimiento-form').elements.namedItem(nombre);
+  const esperar = async () => {
+    for (let indice = 0; indice < 1000 && PSA.DB.ocupado; indice++) await Promise.resolve();
+    for (let indice = 0; indice < 5; indice++) await Promise.resolve();
+  };
+  await prepararPruebaTableros();
+  await PSA.DB.saveProyecto({ id: 'seguimiento-ui', nombre: 'Proyecto de seguimiento', responsable: 'Prueba',
+    division: '', inicio: '2026-11-12', meta: '', fin: '', estado: 'En curso', avance: 0,
+    implementacion: 'No iniciado', cumplimiento: 'En curso (pendiente de evaluar)', objetivo: '', resultado: '', observaciones: '' }, true);
+  const tablero = await PSA.Trabajo.guardarTablero({ proyecto_id: 'seguimiento-ui', nombre: 'Seguimiento UI' });
+  const lista = PSA.Trabajo.getListas(tablero)[0].id;
+  const tarjeta = await PSA.Trabajo.guardarTarjeta({ lista_id: lista, titulo: 'Tarjeta de prueba <segura>' });
+  const otra = await PSA.Trabajo.guardarTarjeta({ lista_id: lista, titulo: 'Otra tarjeta' });
+  PSA.Tableros.abrirProyecto('seguimiento-ui');
+  document.querySelector(`[data-accion="abrir"][data-id="${tablero}"]`).click();
+  const abrir = id => document.querySelector(`[data-accion="historial-tarjeta"][data-id="${id}"]`).click();
+  const indicador = () => document.querySelector(`[data-card-id="${tarjeta}"] .work-follow-up`);
+  abrir(tarjeta);
+  check($('seguimiento-dialog').open && $('v-tableros').classList.contains('active') &&
+    $('seguimiento-tarjeta').textContent === 'Tarjeta de prueba <segura>', 'Seguimiento: historial abre modal sin abandonar Kanban y escapa el título');
+  check(!$('seguimiento-panel-historial').hidden && $('seguimiento-panel-registros').hidden,
+    'Seguimiento: Ver historial abre la pestaña de actividad existente');
+  $('seguimiento-tab-registros').click();
+  check(!$('seguimiento-panel-registros').hidden && $('seguimiento-panel-historial').hidden,
+    'Seguimiento: pestañas sincronizan paneles y selección');
+  $('seguimiento-tab-registros').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  check($('seguimiento-tab-historial').getAttribute('aria-selected') === 'true', 'Seguimiento: flechas permiten navegar entre pestañas');
+  $('seguimiento-tab-registros').click();
+  $('seguimiento-nuevo').click();
+  const hoy = new Date();
+  check(campo('fecha').value === `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`,
+    'Seguimiento: fecha inicial local del sistema');
+  check(!$('seguimiento-form').checkValidity(), 'Seguimiento: tipo y descripción son obligatorios');
+  campo('tipo').value = 'Solicitud'; campo('descripcion').value = '   ';
+  $('seguimiento-form').requestSubmit(); await esperar();
+  check($('seguimiento-error').textContent.includes('obligatorio') && !$('seguimiento-form').hidden &&
+    PSA.Trabajo.getSeguimiento(tarjeta).length === 0, 'Seguimiento: valida descripción vacía sin perder formulario ni guardar');
+  const tipos = ['Solicitud', 'Tarea pendiente', 'Realizado', 'Novedad'];
+  const estados = ['Pendiente', 'En curso', 'Realizado', 'Cancelado'];
+  const ids = [];
+  for (let indice = 0; indice < tipos.length; indice++) {
+    if (indice) $('seguimiento-nuevo').click();
+    campo('fecha').value = '2026-11-' + (12 + indice);
+    campo('tipo').value = tipos[indice]; campo('estado').value = estados[indice];
+    campo('descripcion').value = 'Registro ' + indice + '\nDetalle <script>no ejecutar</script>';
+    campo('vencimiento').value = indice === 0 ? '2026-12-01' : '';
+    $('seguimiento-form').requestSubmit();
+    $('seguimiento-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await esperar();
+    const registros = PSA.Trabajo.getSeguimiento(tarjeta);
+    ids.push(registros.find(fila => fila.tipo === tipos[indice]).id);
+    check(registros.length === indice + 1, 'Seguimiento: crea ' + tipos[indice] + ' una sola vez pese a doble envío');
+    check(Number(indicador()?.textContent.trim().split(' ')[0]) === Math.min(indice + 1, 2),
+      'Seguimiento: indicador cuenta solo Pendiente y En curso al crear ' + tipos[indice]);
+  }
+  check(!$('seguimiento-lista').querySelector('script') && $('seguimiento-lista').textContent.includes('<script>'),
+    'Seguimiento: descripciones multilínea escapadas');
+  document.querySelector(`[data-seguimiento-editar="${ids[0]}"]`).click();
+  campo('fecha').value = '2026-12-12'; campo('estado').value = 'Realizado';
+  campo('vencimiento').value = '2026-12-20'; campo('descripcion').value = 'Descripción modificada\n' + 'Texto extenso '.repeat(1000);
+  window.__archivoPruebaTableros.falloCierre = true;
+  $('seguimiento-form').requestSubmit(); await esperar();
+  check(!$('seguimiento-form').hidden && campo('descripcion').value.startsWith('Descripción modificada') &&
+    PSA.Trabajo.getSeguimiento(tarjeta).find(fila => fila.id === ids[0]).estado === 'Pendiente',
+    'Seguimiento: fallo de escritura conserva formulario y estado confirmado');
+  window.__archivoPruebaTableros.falloCierre = false;
+  $('seguimiento-form').requestSubmit(); await esperar();
+  check(PSA.Trabajo.getSeguimiento(tarjeta).length === 4 && indicador().textContent.includes('1 pendientes'),
+    'Seguimiento: editar estado y fecha actualiza registro existente e indicador');
+  check($('seguimiento-lista').firstElementChild.dataset.seguimientoId === ids[0],
+    'Seguimiento: orden cronológico por fecha descendente');
+  document.querySelector(`[data-seguimiento-editar="${ids[0]}"]`).click();
+  campo('vencimiento').value = '';
+  $('seguimiento-form').requestSubmit(); await esperar();
+  check(PSA.Trabajo.getSeguimiento(tarjeta).find(fila => fila.id === ids[0]).vencimiento === '',
+    'Seguimiento: permite quitar vencimiento');
+  document.querySelector(`[data-seguimiento-eliminar="${ids[1]}"]`).click();
+  check(!$('seguimiento-confirmacion').hidden && PSA.Trabajo.getSeguimiento(tarjeta).length === 4,
+    'Seguimiento: eliminar solicita confirmación dentro del modal');
+  $('seguimiento-no-confirmar').click();
+  check(PSA.Trabajo.getSeguimiento(tarjeta).length === 4, 'Seguimiento: cancelar eliminación no cambia datos');
+  document.querySelector(`[data-seguimiento-eliminar="${ids[1]}"]`).click();
+  $('seguimiento-confirmar').click(); await esperar();
+  check(PSA.Trabajo.getSeguimiento(tarjeta).length === 3 && !indicador(),
+    'Seguimiento: eliminar afecta solo al registro y oculta indicador en cero');
+  $('seguimiento-tab-historial').click();
+  check($('seguimiento-historial').textContent.includes('Anterior: Pendiente') &&
+    $('seguimiento-historial').textContent.includes('Nuevo: Realizado') &&
+    $('seguimiento-historial').textContent.includes('Se eliminó un registro'),
+  'Seguimiento: historial muestra valores anterior/nuevo y eliminación conservada');
+  check(PSA.Trabajo.getActividad({ tarjetaId: tarjeta }).filter(evento => evento.tipo === 'seguimiento_creado').length === 4 &&
+    PSA.Trabajo.getActividad({ tarjetaId: tarjeta }).filter(evento => evento.tipo === 'seguimiento_modificado').length === 2,
+  'Seguimiento: no duplica eventos al crear o cambiar estado');
+  $('seguimiento-cerrar').click();
+  check(!$('seguimiento-dialog').open, 'Seguimiento: cierre del modal');
+  abrir(otra); $('seguimiento-tab-registros').click();
+  check($('seguimiento-lista').textContent.includes('No hay registros'), 'Seguimiento: aísla los registros de otras tarjetas');
+  $('seguimiento-cerrar').click();
+  for (let indice = 0; indice < 52; indice++) {
+    await PSA.Trabajo.guardarSeguimiento({ tarjeta_id: tarjeta, fecha: '2026-12-15', tipo: 'Novedad',
+      estado: 'Pendiente', descripcion: 'Registro paginado ' + indice });
+  }
+  PSA.renderTodo(); indicador().click();
+  check(!$('seguimiento-panel-registros').hidden && $('seguimiento-lista').children.length === 50 && !$('seguimiento-mas').hidden,
+    'Seguimiento: indicador abre directamente Seguimiento y pagina muchos registros');
+  $('seguimiento-mas').click();
+  check($('seguimiento-lista').children.length === 55 && $('seguimiento-mas').hidden,
+    'Seguimiento: carga la página siguiente sin perder registros');
+  $('seguimiento-nuevo').click(); campo('descripcion').value = 'Cambio no guardado';
+  $('seguimiento-cerrar').click();
+  check($('seguimiento-dialog').open && !$('seguimiento-confirmacion').hidden,
+    'Seguimiento: cerrar con cambios pide descarte mediante confirmación visual');
+  $('seguimiento-confirmar').click();
+  await PSA.Trabajo.archivar('tarjeta', tarjeta, true);
+  document.getElementById('tablero-ver-archivados').checked = true;
+  PSA.renderTodo(); abrir(tarjeta); $('seguimiento-tab-registros').click();
+  check($('seguimiento-nuevo').disabled &&
+    Array.from($('seguimiento-lista').querySelectorAll('button')).every(boton => boton.disabled),
+  'Seguimiento: tarjeta archivada permite consulta y bloquea escrituras');
+  $('seguimiento-cerrar').click();
+  return { resultados, tarjetaId: tarjeta, otraId: otra };
+};
+
+window.probarObjetivosListado = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  await prepararPruebaTableros();
+  const casos = [
+    ['Una línea', 'A', false],
+    ['Dos líneas', 'A\nB', false],
+    ['Cinco líneas', 'A\nB\nC\nD\nE', false],
+    ['Más de cinco líneas', 'A\nB\nC\nD\nE\nF\nG\nH', true],
+    ['Palabra larga', 'Anticonstitucionalmente'.repeat(30), true],
+    ['Texto extenso', 'Coordinar las actividades y verificar el cumplimiento de los objetivos. '.repeat(60), true]
+  ];
+  for (const [nombre, objetivo] of casos) {
+    await PSA.DB.saveProyecto({
+      id: PSA.genId(), nombre, responsable: 'Prueba', division: '', inicio: '2026-11-12',
+      meta: '', fin: '', estado: 'En curso', avance: 0, implementacion: 'No iniciado',
+      cumplimiento: 'En curso (pendiente de evaluar)', objetivo, resultado: 'Sin cambios', observaciones: ''
+    }, true);
+  }
+  PSA.Proyectos.renderTabla();
+  PSA.cambiarTab('v-proyectos', 'v-proyectos');
+  const originales = JSON.stringify(PSA.DB.getProyectos());
+  for (const [nombre, objetivo, recortado] of casos) {
+    const fila = Array.from(document.querySelectorAll('#tabla-proyectos-body tr'))
+      .find(elemento => elemento.querySelector('strong').textContent === nombre);
+    const celda = fila.querySelector('.project-objective');
+    const texto = celda.querySelector('.project-objective-text');
+    const estilo = getComputedStyle(texto);
+    check(texto.textContent === objetivo && estilo.webkitLineClamp === '5',
+      'Objetivo: ' + nombre + ' conserva el texto completo y el límite de cinco líneas');
+    check(Math.abs(texto.clientHeight - parseFloat(estilo.lineHeight) * 5) <= 1,
+      'Objetivo: ' + nombre + ' mantiene la altura reservada uniforme');
+    check((texto.scrollHeight > texto.clientHeight + 1) === recortado && texto.scrollWidth <= texto.clientWidth + 1,
+      'Objetivo: ' + nombre + ' solo recorta al superar cinco líneas y no desborda horizontalmente');
+    check(getComputedStyle(celda).display === 'table-cell' && fila.querySelector('.project-result').textContent === 'Sin cambios',
+      'Objetivo: ' + nombre + ' conserva la celda y las columnas vecinas');
+    fila.querySelector('.row-actions button').click();
+    check(document.getElementById('p-objetivo').value === objetivo &&
+      getComputedStyle(document.getElementById('p-objetivo')).webkitLineClamp === 'none',
+    'Objetivo: ' + nombre + ' se carga íntegro y sin recorte en edición');
+    PSA.Proyectos.limpiarForm();
+  }
+  check(JSON.stringify(PSA.DB.getProyectos()) === originales, 'Objetivo: consultar y editar no modifica los datos almacenados');
+  return { resultados };
 };
 
 window.probarAcordeonTableros = function () {
@@ -333,13 +593,33 @@ window.probarInterfazTableros = async function () {
   await guardar();
   check(modal() && $('#trabajo-dialog-error').textContent.includes('obligatorio'), 'Validación de nombre de tablero');
   valor('nombre', 'Operaciones <img src=x onerror="window.__inyeccion=1">');
-  valor('descripcion', "Descripción O'Brien\nSegunda línea");
+  const descripcionTablero = "Descripción O'Brien\n" + Array.from({ length: 9 }, (_, indice) => 'Línea ' + (indice + 2)).join('\n');
+  valor('descripcion', descripcionTablero);
   await guardar();
   const tablero = PSA.Trabajo.getTableros()[0];
   check(!modal() && tablero.proyecto_id === proyecto.id, 'Crear tablero asociado y cerrar tras persistir');
   check(document.querySelectorAll('.kanban-list').length === 5, 'Cinco listas iniciales en columnas');
   check(!$('#tableros-catalogo img') && !window.__inyeccion, 'Nombre de tablero escapado');
-  check($('#tablero-descripcion').textContent.includes("O'Brien"), 'Consultar descripción persistida');
+  check(!$('.board-preview').textContent.includes(descripcionTablero) && !$('#tablero-descripcion'),
+    'Catálogo y detalle: descripción no aparece en línea');
+  click(accion('info-tablero', tablero.id));
+  check(!$('#tablero-ficha').hidden && $('#tablero-ficha-contenido dd').textContent === descripcionTablero &&
+    !modal(), 'Ficha informativa muestra la descripción completa sin editor');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check($('#tablero-ficha').hidden, 'Ficha informativa cierra con Escape');
+  click(accion('info-tablero', tablero.id));
+  document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  check($('#tablero-ficha').hidden, 'Ficha informativa cierra con clic exterior');
+  const accionesTablero = Array.from(document.querySelectorAll('.board-preview-actions > button'));
+  check(accionesTablero.length === 3 && accionesTablero.map(boton => boton.dataset.accion).join(',') === 'abrir,tablero,archivo-tablero' &&
+    accionesTablero.map(boton => boton.getAttribute('aria-label')).join('|') === 'Abrir tablero|Editar tablero|Archivar tablero' &&
+    accionesTablero.every(boton => boton.querySelector('svg[aria-hidden="true"]') &&
+      boton.querySelector('.board-preview-tooltip').textContent === boton.getAttribute('aria-label')),
+  'Catálogo: conserva tres acciones SVG con etiquetas y tooltips exactos');
+  click(accion('abrir', tablero.id));
+  check(!$('#tablero-detalle').textContent.includes(descripcionTablero) &&
+    PSA.Trabajo.getTableros()[0].descripcion === descripcionTablero,
+  'Detalle: oculta la descripción sin modificarla');
 
   click(accion('editar-tablero-actual'));
   check($('#trabajo-form [name="proyecto_id"]').disabled, 'No cambiar proyecto al editar tablero');
@@ -362,6 +642,12 @@ window.probarInterfazTableros = async function () {
   await guardar();
   check(PSA.Trabajo.getListas(tablero.id).find(l => l.id === lista.id).nombre === 'Lista renombrada', 'Renombrar lista');
   const menuEtapa = document.querySelector(`.kanban-list[data-list-id="${CSS.escape(lista.id)}"] .work-list-menu`);
+  const accionesEtapa = Array.from(menuEtapa.querySelectorAll('.work-list-menu-panel > button'));
+  check(accionesEtapa.map(boton => boton.dataset.accion).join(',') ===
+    'lista,color-lista,lista-anterior,lista-siguiente,seleccionar-etapa,archivo-lista' &&
+    accionesEtapa.every(boton => boton.querySelector('svg[aria-hidden="true"]') &&
+      boton.getAttribute('aria-label') === boton.querySelector('.work-list-menu-tooltip').textContent),
+  'Etapas: acciones y color con iconos, etiquetas y tooltips coincidentes');
   check(!!menuEtapa && !!menuEtapa.querySelector('[data-accion="lista"]') &&
     !!menuEtapa.querySelector('[data-accion="lista-anterior"]') &&
     !!menuEtapa.querySelector('[data-accion="seleccionar-etapa"]') &&
@@ -909,7 +1195,7 @@ window.probarFase5Tableros = async function () {
   check(document.querySelectorAll('.work-card').length === 1 &&
     $('.work-card').dataset.cardId === tarjetaActa.id, 'Combina búsqueda, responsable, etiqueta, prioridad, etapa y estado de asignación');
   check(!document.querySelector('.work-drag-handle') &&
-    control('tarjeta-posicion-anterior', tarjetaActa.id).disabled,
+    !control('tarjeta-posicion-anterior', tarjetaActa.id),
   'Filtros deshabilitan arrastre/reordenamiento para preservar posiciones ocultas');
   check(JSON.stringify(PSA.Trabajo.getTarjetas().map(fila => [fila.id, fila.lista_id, fila.posicion])) ===
     JSON.stringify(ordenAntes), 'Filtrar no modifica datos ni orden persistido');
@@ -1011,11 +1297,7 @@ window.probarArrastreTarjetas = async function () {
     .find(elemento => elemento.closest('.work-card').dataset.cardId === ids[0]);
   check(handle && handle.draggable && !handle.closest('.work-card').draggable,
     'Solo el control dedicado inicia el arrastre; la tarjeta completa no es arrastrable');
-  check(control('tarjeta-posicion-anterior', ids[0]).disabled &&
-    !control('tarjeta-posicion-anterior', ids[1]).disabled &&
-    control('tarjeta-posicion-siguiente', ids[3]).disabled,
-  'Los controles accesibles de orden respetan los límites de la etapa');
-  const moverBoton = control('tarjeta-siguiente', ids[0]);
+  const moverBoton = document.querySelector('.work-card[data-card-id="' + ids[0] + '"] h4 button');
   moverBoton.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
   check(!moverBoton.closest('.work-card').classList.contains('work-dragging'),
     'Los botones internos no inician accidentalmente el arrastre');
@@ -1119,15 +1401,6 @@ window.probarArrastreTarjetas = async function () {
   check(tarjetasDe(destino.id).some(t => t.id === ids[0]), 'Reintentar tras el fallo guarda el movimiento');
   const sinDuplicados = PSA.Trabajo.getTarjetas().map(t => t.id);
   check(new Set(sinDuplicados).size === sinDuplicados.length, 'El tablero no contiene tarjetas duplicadas');
-  const ordenarD = tarjetasDe(origen.id).find(t => t.id === ids[3]);
-  control('tarjeta-posicion-siguiente', ordenarD.id).click();
-  await esperar();
-  check(JSON.stringify(tarjetasDe(origen.id).map(t => t.id)) === JSON.stringify([ids[2], ids[3]]),
-    'El control accesible permite bajar una tarjeta sin arrastrar');
-  control('tarjeta-posicion-anterior', ordenarD.id).click();
-  await esperar();
-  check(JSON.stringify(tarjetasDe(origen.id).map(t => t.id)) === JSON.stringify([ids[3], ids[2]]),
-    'El control accesible permite subir la tarjeta de vuelta');
   const posicionesValidas = listas.every(lista => {
     const posiciones = tarjetasDe(lista.id).map(t => t.posicion);
     return new Set(posiciones).size === posiciones.length;
@@ -1139,6 +1412,215 @@ window.probarArrastreTarjetas = async function () {
     resultados, proyectoId: proyecto.id, tableroId, ordenListas: listas.map(l => l.id),
     ubicaciones, archivo: Array.from(file.datos)
   };
+};
+
+window.probarAutoScrollKanban = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  await prepararPruebaTableros();
+  const proyecto = {
+    id: PSA.genId(), nombre: 'Auto-scroll aislado', responsable: 'Prueba', division: '',
+    inicio: '2026-11-12', meta: '', fin: '', estado: 'En curso', avance: 0,
+    implementacion: 'No iniciado', cumplimiento: 'En curso (pendiente de evaluar)',
+    objetivo: '', resultado: '', observaciones: ''
+  };
+  await PSA.DB.saveProyecto(proyecto, true);
+  const tableroId = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Auto-scroll' });
+  const lista = PSA.Trabajo.getListas(tableroId)[0];
+  const tarjetaId = await PSA.Trabajo.guardarTarjeta({ lista_id: lista.id, titulo: 'Arrastre de prueba' });
+  PSA.Tableros.abrirProyecto(proyecto.id);
+  document.querySelector(`[data-accion="abrir"][data-id="${tableroId}"]`).click();
+  PSA.cambiarTab('v-tableros', 'v-tableros');
+  const handle = document.querySelector(`[data-card-id="${tarjetaId}"] .work-drag-handle`);
+  const rafOriginal = window.requestAnimationFrame;
+  const cancelarOriginal = window.cancelAnimationFrame;
+  const alturaOriginal = document.body.style.minHeight;
+  const posicionOriginal = window.scrollY;
+  const kanban = document.querySelector('#tablero-columnas');
+  const estiloKanbanOriginal = kanban.style.cssText;
+  const horizontalOriginal = kanban.scrollLeft;
+  const cuadros = new Map();
+  let siguienteCuadro = 0;
+  let tiempo = 0;
+  const contenedor = document.createElement('div');
+  contenedor.style.cssText = 'position:fixed;bottom:0;left:0;width:200px;height:160px;overflow-y:auto;z-index:20000';
+  const contenido = document.createElement('div');
+  contenido.style.height = '1000px';
+  contenedor.append(contenido);
+  document.body.append(contenedor);
+  const iniciar = () => handle.dispatchEvent(new DragEvent('dragstart', {
+    bubbles: true, cancelable: true, dataTransfer: new DataTransfer()
+  }));
+  const borde = (y, elemento = document.body, x = 100) => elemento.dispatchEvent(new DragEvent('dragover', {
+    bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: new DataTransfer()
+  }));
+  const avanzar = () => {
+    check(cuadros.size === 1, 'Auto-scroll: existe un único ciclo de animación');
+    const [id, callback] = cuadros.entries().next().value;
+    cuadros.delete(id);
+    tiempo += 16;
+    callback(tiempo);
+  };
+  const estadoAntes = JSON.stringify(PSA.Trabajo.getTarjetas().map(t => [t.id, t.lista_id, t.posicion]));
+  try {
+    document.body.style.minHeight = (window.innerHeight + 3000) + 'px';
+    window.requestAnimationFrame = callback => { cuadros.set(++siguienteCuadro, callback); return siguienteCuadro; };
+    window.cancelAnimationFrame = id => cuadros.delete(id);
+    window.scrollTo({ top: 500, behavior: 'instant' });
+    iniciar();
+    borde(window.innerHeight - 60);
+    const antesLejos = window.scrollY;
+    avanzar();
+    const pasoLejos = window.scrollY - antesLejos;
+    borde(window.innerHeight - 2);
+    borde(window.innerHeight - 2, document);
+    const antesCerca = window.scrollY;
+    avanzar();
+    const pasoCerca = window.scrollY - antesCerca;
+    check(pasoLejos > 0 && pasoCerca > pasoLejos && pasoCerca <= 20,
+      'Auto-scroll: baja progresivamente y limita el desplazamiento por cuadro');
+    const antesContinuar = window.scrollY;
+    avanzar();
+    check(window.scrollY > antesContinuar, 'Auto-scroll: continúa sin nuevos dragover');
+    borde(window.innerHeight / 2);
+    check(cuadros.size === 0, 'Auto-scroll: se detiene inmediatamente al alejarse del borde');
+    borde(2);
+    const antesSubir = window.scrollY;
+    avanzar();
+    check(window.scrollY < antesSubir, 'Auto-scroll: el borde superior desplaza la página hacia arriba');
+    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+    check(cuadros.size === 0, 'Auto-scroll: drop fuera del Kanban cancela el cuadro pendiente');
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    iniciar();
+    borde(2);
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    check(cuadros.size === 0, 'Auto-scroll: dragend cancela el ciclo');
+    iniciar();
+    borde(window.innerHeight - 2);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    borde(window.innerHeight - 2);
+    check(cuadros.size === 0, 'Auto-scroll: Escape cancela el arrastre y no permite reiniciar el ciclo');
+    iniciar();
+    contenedor.scrollTop = 200;
+    const paginaAntes = window.scrollY;
+    borde(window.innerHeight - 2, contenido);
+    avanzar();
+    check(contenedor.scrollTop > 200 && window.scrollY === paginaAntes,
+      'Auto-scroll: prioriza el contenedor vertical antes que la página');
+    contenedor.scrollTop = contenedor.scrollHeight - contenedor.clientHeight;
+    borde(window.innerHeight - 2, contenido);
+    avanzar();
+    check(window.scrollY > paginaAntes, 'Auto-scroll: continúa en la página cuando el contenedor alcanza su límite');
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    check(JSON.stringify(PSA.Trabajo.getTarjetas().map(t => [t.id, t.lista_id, t.posicion])) === estadoAntes,
+      'Auto-scroll: desplazarse o cancelar no modifica posiciones ni relaciones');
+    contenedor.remove();
+    kanban.style.cssText = 'position:fixed;top:0;left:20px;width:' + Math.min(320, window.innerWidth - 40) +
+      'px;height:100vh;z-index:20000';
+    const rectangulo = kanban.getBoundingClientRect();
+    const derecha = rectangulo.right - 2;
+    const izquierda = rectangulo.left + 2;
+    const centro = rectangulo.left + rectangulo.width / 2;
+    const medio = window.innerHeight / 2;
+    const visibles = () => Array.from(kanban.querySelectorAll('.kanban-list')).filter(etapa => {
+      const rect = etapa.getBoundingClientRect();
+      return rect.right > rectangulo.left && rect.left < rectangulo.right;
+    }).map(etapa => etapa.dataset.listId);
+    kanban.scrollLeft = 0;
+    iniciar();
+    borde(medio, kanban, izquierda);
+    check(cuadros.size === 0, 'Auto-scroll horizontal: no desplaza más allá del extremo izquierdo');
+    const etapasIniciales = visibles();
+    borde(medio, kanban, rectangulo.right - 60);
+    avanzar();
+    const horizontalLejos = kanban.scrollLeft;
+    borde(medio, kanban, derecha);
+    const antesHorizontalCerca = kanban.scrollLeft;
+    avanzar();
+    const horizontalCerca = kanban.scrollLeft - antesHorizontalCerca;
+    check(horizontalLejos > 0 && horizontalCerca > horizontalLejos && horizontalCerca <= 20,
+      'Auto-scroll horizontal: aumenta progresivamente la velocidad hacia la derecha');
+    const paginaHorizontal = window.scrollY;
+    for (let indice = 0; indice < 40; indice++) avanzar();
+    check(visibles().some(id => !etapasIniciales.includes(id)) && window.scrollY === paginaHorizontal,
+      'Auto-scroll horizontal: revela etapas siguientes sin desplazar verticalmente');
+    borde(medio, kanban, centro);
+    check(cuadros.size === 0, 'Auto-scroll horizontal: el centro detiene el ciclo');
+    const antesIzquierda = kanban.scrollLeft;
+    borde(medio, kanban, izquierda);
+    avanzar();
+    check(kanban.scrollLeft < antesIzquierda, 'Auto-scroll horizontal: el borde izquierdo revela etapas anteriores');
+    borde(medio, kanban, centro);
+    window.scrollTo({ top: 500, behavior: 'instant' });
+    kanban.scrollLeft = 200;
+    borde(window.innerHeight - 2, kanban, derecha);
+    avanzar();
+    check(window.scrollY > 500 && kanban.scrollLeft > 200,
+      'Auto-scroll diagonal: abajo y derecha se desplazan simultáneamente en un único cuadro');
+    borde(medio, kanban, centro);
+    window.scrollTo({ top: 500, behavior: 'instant' });
+    kanban.scrollLeft = 200;
+    borde(2, kanban, izquierda);
+    avanzar();
+    check(window.scrollY < 500 && kanban.scrollLeft < 200,
+      'Auto-scroll diagonal: arriba e izquierda se desplazan simultáneamente');
+    borde(medio, kanban, centro);
+    const maximoHorizontal = kanban.scrollWidth - kanban.clientWidth;
+    kanban.scrollLeft = maximoHorizontal - 2;
+    borde(medio, kanban, derecha);
+    avanzar();
+    borde(medio, kanban, derecha);
+    check(kanban.scrollLeft === maximoHorizontal && cuadros.size === 0,
+      'Auto-scroll horizontal: respeta el extremo derecho y detiene el ciclo');
+    kanban.scrollLeft = 2;
+    borde(medio, kanban, izquierda);
+    avanzar();
+    borde(medio, kanban, izquierda);
+    check(kanban.scrollLeft === 0 && cuadros.size === 0,
+      'Auto-scroll horizontal: respeta el extremo izquierdo y detiene el ciclo');
+    borde(medio, kanban, derecha);
+    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+    check(cuadros.size === 0, 'Auto-scroll horizontal: soltar cancela inmediatamente el cuadro pendiente');
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    iniciar();
+    borde(medio, kanban, derecha);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    borde(medio, kanban, derecha);
+    check(cuadros.size === 0, 'Auto-scroll horizontal: Escape cancela ambos ejes y no los reinicia');
+    iniciar();
+    borde(medio, kanban, derecha);
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    check(cuadros.size === 0, 'Auto-scroll horizontal: dragend detiene el ciclo');
+    check(JSON.stringify(PSA.Trabajo.getTarjetas().map(t => [t.id, t.lista_id, t.posicion])) === estadoAntes,
+      'Auto-scroll en cuatro sentidos: no modifica tarjetas hasta la soltada');
+    iniciar();
+    borde(medio, kanban, derecha);
+    for (let indice = 0; indice < 200 && cuadros.size; indice++) avanzar();
+    const etapaDestino = PSA.Trabajo.getListas(tableroId).at(-1);
+    check(visibles().includes(etapaDestino.id), 'Auto-scroll horizontal: alcanza la última etapa fuera de la vista inicial');
+    const destino = kanban.querySelector(`[data-list-id="${etapaDestino.id}"] .work-cards`);
+    destino.dispatchEvent(new DragEvent('drop', {
+      bubbles: true, cancelable: true, clientX: derecha, clientY: medio, dataTransfer: new DataTransfer()
+    }));
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    for (let indice = 0; indice < 1000 && PSA.DB.ocupado; indice++) await Promise.resolve();
+    await Promise.resolve();
+    check(PSA.Trabajo.getTarjetas().find(t => t.id === tarjetaId).lista_id === etapaDestino.id && cuadros.size === 0,
+      'Auto-scroll horizontal: permite mover la tarjeta a una etapa alcanzada tras desplazarse');
+  } finally {
+    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    window.requestAnimationFrame = rafOriginal;
+    window.cancelAnimationFrame = cancelarOriginal;
+    contenedor.remove();
+    kanban.style.cssText = estiloKanbanOriginal;
+    kanban.scrollLeft = horizontalOriginal;
+    document.body.style.minHeight = alturaOriginal;
+    window.scrollTo({ top: posicionOriginal, behavior: 'instant' });
+  }
+  return { resultados };
 };
 
 window.verificarReaperturaArrastre = function (anterior) {
@@ -1153,6 +1635,107 @@ window.verificarReaperturaArrastre = function (anterior) {
   PSA.Tableros.abrirProyecto(anterior.proyectoId);
   document.querySelector('[data-accion="abrir"][data-id="' + anterior.tableroId + '"]').click();
   return 'Posiciones y orden de tarjetas persistidos al reabrir';
+};
+
+window.probarFichaCalendario = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => { if (!valor) throw new Error(nombre); resultados.push(nombre); };
+  await prepararPruebaTableros();
+  const fecha = new Date();
+  const hoy = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+  await PSA.DB.saveProyecto({ id: 'ficha-calendario', nombre: 'Ficha calendario', responsable: 'Prueba',
+    division: '', inicio: hoy, meta: '', fin: '', estado: 'En curso', avance: 0, implementacion: 'No iniciado',
+    cumplimiento: 'En curso (pendiente de evaluar)', objetivo: '', resultado: '', observaciones: '' }, true);
+  const tablero = await PSA.Trabajo.guardarTablero({ proyecto_id: 'ficha-calendario', nombre: 'Tablero informativo' });
+  const lista = PSA.Trabajo.getListas(tablero)[0];
+  const responsable = await PSA.Trabajo.guardarResponsable({ nombre: 'Responsable de ficha' });
+  const titulo = 'Título completo <seguro> ' + 'muy extenso '.repeat(20);
+  const tarjeta = await PSA.Trabajo.guardarTarjeta({ lista_id: lista.id, titulo: titulo.slice(0, 190),
+    descripcion: 'Descripción completa <script>no ejecutar</script>\n' + 'Detalle '.repeat(1000),
+    responsables: [responsable], inicio: hoy, vencimiento: hoy });
+  const otra = await PSA.Trabajo.guardarTarjeta({ lista_id: lista.id, titulo: 'Otra tarjeta independiente', vencimiento: hoy });
+  for (let indice = 0; indice < 3; indice++) await PSA.Trabajo.guardarTarjeta({
+    lista_id: lista.id, titulo: 'Adicional ' + indice, vencimiento: hoy });
+  PSA.renderTodo(); PSA.cambiarTab('v-calendario', 'v-calendario');
+  const ficha = document.getElementById('calendario-ficha');
+  const boton = id => document.querySelector(`.calendar-open-card[data-card-id="${id}"]`);
+  const abrir = id => boton(id).click();
+  const posiciones = () => Array.from(document.querySelectorAll('#calendario-contenido .calendar-open-card'))
+    .map(control => [control.dataset.cardId, control.closest('.calendar-day')?.querySelector('time')?.getAttribute('datetime')]);
+  const antes = JSON.stringify(posiciones());
+  const datosAntes = JSON.stringify(PSA.Trabajo.getTarjetas());
+  check(document.querySelectorAll('.calendar-open-card[data-card-id="' + tarjeta + '"]').length === 1 &&
+    posiciones().every(([, valor]) => valor === hoy), 'Ficha: las tarjetas conservan su fecha y no duplican inicio/vencimiento');
+  check(document.querySelector('.calendar-more').querySelectorAll('.calendar-open-card').length === 2,
+    'Ficha: tres eventos visibles y restantes agrupados como antes');
+  document.querySelector('.calendar-more').open = true;
+  check(Array.from(document.querySelectorAll('#calendario-contenido .calendar-event')).every(evento =>
+    evento.querySelectorAll('button').length === 2 && !evento.querySelector('p, .work-badge') &&
+    evento.querySelector('.calendar-history svg') && evento.querySelector('.calendar-history').title === 'Ver historial'),
+  'Ficha: los eventos muestran solo título e icono accesible');
+  const originalEditor = PSA.Tableros.abrirTarjeta;
+  const originalHistorial = PSA.Actividad.mostrarTarjeta;
+  const originalTimer = window.setTimeout;
+  const originalListener = document.addEventListener;
+  let ediciones = 0;
+  let historiales = 0;
+  let timers = 0;
+  let listeners = 0;
+  PSA.Tableros.abrirTarjeta = () => { ediciones++; };
+  PSA.Actividad.mostrarTarjeta = id => { historiales++; originalHistorial(id); };
+  window.setTimeout = (...argumentos) => { timers++; return originalTimer(...argumentos); };
+  try {
+    abrir(tarjeta);
+    check(!ficha.hidden && !document.getElementById('trabajo-dialog').open && ediciones === 0,
+      'Ficha: el título abre información, nunca el editor ni un modal de creación');
+    check(boton(tarjeta).getAttribute('aria-expanded') === 'true' && document.activeElement === ficha,
+      'Ficha: apertura accesible con foco y aria-expanded');
+    check(ficha.querySelector('h3').textContent === titulo.slice(0, 190) &&
+      ficha.textContent.includes('Descripción completa <script>') && ficha.textContent.includes('Responsable de ficha') &&
+      ficha.textContent.includes('Tablero informativo') && ficha.textContent.includes(lista.nombre) &&
+      !ficha.querySelector('form, input, textarea, select, script'),
+    'Ficha: muestra datos completos y escapados de la tarjeta, en solo lectura');
+    ficha.querySelector('dd').click();
+    await Promise.resolve();
+    check(!ficha.hidden && timers === 0, 'Ficha: clic interno permanece abierto sin temporizadores de cierre');
+    abrir(otra);
+    check(ficha.dataset.cardId === otra && ficha.querySelector('h3').textContent === 'Otra tarjeta independiente' &&
+      !ficha.textContent.includes('Responsable de ficha') && !ficha.textContent.includes('Descripción completa'),
+    'Ficha: otro título actualiza la ficha sin mezclar datos ni mostrar campos vacíos');
+    check(boton(tarjeta).getAttribute('aria-expanded') === 'false' &&
+      document.querySelectorAll('#calendario-ficha').length === 1, 'Ficha: reutiliza un único componente y desactiva el título anterior');
+    ficha.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    check(ficha.hidden && boton(otra).getAttribute('aria-expanded') === 'false' && document.activeElement === boton(otra),
+      'Ficha: Escape cierra y devuelve el foco al título');
+    abrir(tarjeta); document.body.click();
+    check(ficha.hidden, 'Ficha: clic exterior cierra');
+    abrir(tarjeta);
+    const modal = document.createElement('dialog'); document.body.append(modal); modal.showModal();
+    modal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    check(!ficha.hidden, 'Ficha: Escape respeta otro diálogo abierto');
+    modal.close(); modal.remove();
+    document.querySelector(`.calendar-history[data-card-id="${otra}"]`).click();
+    check(ficha.hidden && historiales === 1 && document.getElementById('v-actividad').classList.contains('active') &&
+      document.getElementById('actividad-contexto').textContent.includes('Otra tarjeta independiente'),
+    'Ficha: icono abre exclusivamente el historial de la tarjeta indicada');
+    PSA.cambiarTab('v-calendario', 'v-calendario');
+    document.addEventListener = function (...argumentos) { listeners++; return originalListener.apply(this, argumentos); };
+    for (let indice = 0; indice < 5; indice++) { PSA.Calendario.render(); abrir(tarjeta); document.body.click(); }
+    check(listeners === 0 && historiales === 1, 'Ficha: renders y aperturas no acumulan listeners');
+    check(JSON.stringify(posiciones()) === antes && JSON.stringify(PSA.Trabajo.getTarjetas()) === datosAntes,
+      'Ficha: consultar y cerrar no altera fechas, posiciones ni datos');
+    abrir(tarjeta); PSA.Calendario.render();
+    check(!ficha.hidden && ficha.dataset.cardId === tarjeta, 'Ficha: rerender conserva la selección disponible');
+    PSA.cambiarTab('v-proyectos', 'v-proyectos'); await Promise.resolve();
+    check(ficha.hidden, 'Ficha: abandonar Calendario limpia la selección');
+  } finally {
+    document.addEventListener = originalListener;
+    window.setTimeout = originalTimer;
+    PSA.Tableros.abrirTarjeta = originalEditor;
+    PSA.Actividad.mostrarTarjeta = originalHistorial;
+    document.getElementById('calendario-ficha-cerrar').click();
+  }
+  return { resultados, tarjetaId: tarjeta, otraId: otra };
 };
 
 window.probarFase6Seguimiento = async function () {
@@ -1203,10 +1786,11 @@ window.probarFase6Seguimiento = async function () {
     Array.from(document.querySelectorAll('#calendario-contenido .calendar-day'))
       .every(dia => dia.getAttribute('role') === 'group' && dia.getAttribute('aria-label')),
   'El calendario expone grupos y nombres accesibles sin declarar una grilla ARIA incompleta');
-  check(document.querySelector('#calendario-contenido').textContent.includes('Inicio y vencimiento'),
+  check(document.querySelectorAll('.calendar-open-card[data-card-id="' + hoy + '"]').length === 1,
     'Una tarjeta con inicio y vencimiento en el mismo día se muestra una sola vez');
   check(document.querySelector('#calendario-contenido').textContent.includes('Ya venció') &&
-    document.querySelector('#calendario-contenido').textContent.includes('Vence pronto'),
+    document.querySelector('.calendar-event-overdue .calendar-open-card[data-card-id="' + atrasada + '"]') &&
+    document.querySelector('.calendar-open-card[data-card-id="' + pronto + '"]'),
   'El calendario distingue tareas atrasadas y vencimientos próximos');
 
   const periodoMes = document.querySelector('#calendario-periodo').textContent;
@@ -1225,10 +1809,10 @@ window.probarFase6Seguimiento = async function () {
   document.querySelector('#calendario-vista').value = 'mes';
   document.querySelector('#calendario-vista').dispatchEvent(new Event('change', { bubbles: true }));
   document.querySelector('.calendar-open-card[data-card-id="' + hoy + '"]').click();
-  check(document.querySelector('#trabajo-dialog').open &&
-    document.querySelector('#trabajo-form [name="titulo"]').value === 'Vence hoy',
-  'Seleccionar una tarea del calendario abre el editor existente');
-  document.querySelector('#trabajo-dialog-cancelar').click();
+  check(!document.querySelector('#calendario-ficha').hidden && !document.querySelector('#trabajo-dialog').open &&
+    document.querySelector('#calendario-ficha-titulo').textContent === 'Vence hoy',
+  'Seleccionar una tarea del calendario abre la ficha informativa sin editor');
+  document.querySelector('#calendario-ficha-cerrar').click();
   document.querySelector('.calendar-history[data-card-id="' + hoy + '"]').click();
   check(document.querySelector('#v-actividad').classList.contains('active') &&
     document.querySelector('#actividad-lista').textContent.includes('Vence hoy'),
@@ -1652,10 +2236,12 @@ window.probarAdministracionDatosB3B4 = async function () {
     async getFile() { const copia = this.datos.slice(); return { arrayBuffer: async () => copia.buffer }; }
   };
   const preparada = await PSA.DB.prepararRestauracion(fuente);
-  check(preparada.preparada && preparada.versionEsquema === 3,
+  check(preparada.preparada && preparada.versionEsquema === PSA.Esquema.VERSION,
     'B3 browser: respaldo sintético se valida y prepara');
   let destino = null;
   const selectorAnterior = window.showDirectoryPicker;
+  const selectorArchivoAnterior = window.showSaveFilePicker;
+  window.showSaveFilePicker = undefined;
   window.showDirectoryPicker = async () => ({
     kind: 'directory', name: 'Restauraciones sintéticas',
     async getFileHandle(nombre, opciones) {
@@ -1720,6 +2306,7 @@ window.probarAdministracionDatosB3B4 = async function () {
     }
   } finally {
     window.showDirectoryPicker = selectorAnterior;
+    window.showSaveFilePicker = selectorArchivoAnterior;
   }
   return { resultados, archivo: Array.from(destino?.datos || []) };
 };

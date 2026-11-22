@@ -4,6 +4,22 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 
 ---
 
+## [Sin publicar] — 2026-11-20
+
+### Presentación y colores de tableros
+- Catálogo con acciones junto al nombre y ficha informativa de descripción; detalle sin descripción y tarjetas sin cambios de información adicional.
+- Migración aditiva 4 → 5 para color independiente del encabezado de cada lista, con contraste automático y opción predeterminada.
+- Pruebas y detalles de esquema en [tableros-personalizacion.md](tableros-personalizacion.md). Solo se utilizaron bases sintéticas; pendiente revisión local.
+
+## [Sin publicar] — 2026-11-12
+
+### Seguimiento individual de tarjetas
+- Modal Seguimiento de tarjeta desde Ver historial y desde el indicador de pendientes, sin abandonar Kanban. Pestañas Seguimiento/Historial, formulario, confirmaciones visuales, paginación, solo lectura de archivados y tema claro/oscuro.
+- Migración aditiva 3 → 4: `seguimiento_tarjeta`, FK restrictiva, clave de creación única e índices por tarjeta/fecha y tarjeta/estado. Consentimiento, respaldo y almacenamiento existentes sin cambios.
+- CRUD y auditoría en la misma transacción; reenvíos y ediciones idénticas no duplican registros/eventos. Eliminación operativa conserva snapshot histórico. No se inventan usuarios.
+- SQLite sintético: 109 pruebas Node aprobadas; seguimiento browser 31 y todas las suites relacionadas ejecutadas. Diseño, campos, índices, decisiones y matriz completa en [seguimiento-tarjetas.md](seguimiento-tarjetas.md).
+- Base productiva y auxiliares no abiertos ni migrados. Sin commit, push ni modificación remota. Pendientes: revisión local, autorización de despliegue y verificaciones manuales de selectores/permisos reales.
+
 ## [Sin publicar] — 2026-11-07
 
 ### Creación y validación de copias B1/B2

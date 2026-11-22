@@ -1,6 +1,8 @@
 # Arquitectura — Gestión de Proyectos PSA
 
-**Versión de esquema:** 3 (calendario e historial de actividad de fase 6)
+**Versión de esquema:** 4 (seguimiento individual de tarjetas)
+
+El seguimiento se implementa en `js/seguimiento.js`, sobre `PSA.Trabajo` y la tabla nueva `seguimiento_tarjeta`. La auditoría permanece en `actividad` y se escribe en la misma transacción; no se duplican eventos. El detalle de diseño, migración 3 → 4, campos, índices, pruebas y límites está en [seguimiento-tarjetas.md](seguimiento-tarjetas.md). La base productiva no se migró durante el desarrollo.
 
 **Fecha:** 2026-10-25
 

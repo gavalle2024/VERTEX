@@ -7,6 +7,8 @@
   const CATEGORIAS = ['pendiente', 'en_curso', 'en_revision', 'bloqueado', 'completado'];
   const LISTAS_INICIALES = ['Pendiente', 'En curso', 'En revisión', 'Bloqueado', 'Completado'];
   const AHORA = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+  const TIPOS_SEGUIMIENTO = ['Solicitud', 'Tarea pendiente', 'Realizado', 'Novedad'];
+  const ESTADOS_SEGUIMIENTO = ['Pendiente', 'En curso', 'Realizado', 'Cancelado'];
 
   function _texto(valor, campo, limite, obligatorio = false) {
     if (typeof valor !== 'string' || valor.length > limite || (obligatorio && !valor.trim())) {
@@ -204,7 +206,7 @@
   function guardarLista(entrada) {
     return PSA.DB.transaccion(tx => {
       const { fila, anterior, cambios } = _guardar(tx, 'listas', entrada,
-        ['tablero_id', 'nombre', 'categoria', 'posicion'], (p, previo) => {
+        ['tablero_id', 'nombre', 'categoria', 'posicion', 'color'], (p, previo) => {
           _tablero(tx, p.tablero_id);
           if (previo) {
             _activo(previo);
@@ -214,10 +216,15 @@
               if (cantidad) throw new Error('No se puede cambiar la categoría de una lista con tarjetas; cree otra lista y muévalas explícitamente.');
             }
           }
+          const color = p.color === undefined ? '' : p.color;
+          if (typeof color !== 'string' || (color !== '' && !/^#[0-9a-f]{6}$/i.test(color))) {
+            throw new Error('El color debe ser hexadecimal de seis dígitos o predeterminado.');
+          }
           return {
             tablero_id: p.tablero_id,
             nombre: _texto(p.nombre, 'nombre', 120, true),
             categoria: _opcion(p.categoria ?? 'pendiente', CATEGORIAS, 'categoría'),
+            color: color.toLowerCase(),
             posicion: previo ? previo.posicion : tx.all(
               'SELECT coalesce(max(posicion),-1)+1 AS posicion FROM listas WHERE tablero_id=?', [p.tablero_id])[0].posicion
           };
@@ -528,14 +535,86 @@
     });
   }
 
+  function _tarjetaSeguimiento(tx, id) {
+    const tarjeta = _activo(_registro(tx, 'tarjetas', id), 'archivada');
+    _lista(tx, tarjeta.lista_id);
+    return tarjeta;
+  }
+
+  function guardarSeguimiento(entrada) {
+    return PSA.DB.transaccion(tx => {
+      const tarjeta = _tarjetaSeguimiento(tx, entrada.tarjeta_id);
+      const campos = ['tarjeta_id', 'fecha', 'tipo', 'descripcion', 'estado', 'vencimiento'];
+      const anterior = entrada.id ? _registro(tx, 'seguimiento_tarjeta', entrada.id) : null;
+      if (anterior && anterior.tarjeta_id !== tarjeta.id) throw new Error('El registro no pertenece a esta tarjeta.');
+      const datos = { ...anterior, ...entrada };
+      const fila = {
+        tarjeta_id: tarjeta.id,
+        fecha: _fecha(datos.fecha),
+        tipo: _opcion(datos.tipo, TIPOS_SEGUIMIENTO, 'tipo'),
+        descripcion: _texto(datos.descripcion, 'descripción', 1000000, true),
+        estado: _opcion(datos.estado, ESTADOS_SEGUIMIENTO, 'estado'),
+        vencimiento: _fecha(datos.vencimiento ?? '')
+      };
+      if (!fila.fecha) throw new Error('La fecha del registro es obligatoria.');
+      const clave = anterior ? anterior.clave_creacion : _texto(entrada.clave_creacion || PSA.genId(), 'clave de creación', 200, true);
+      if (!anterior) {
+        const repetida = tx.all('SELECT * FROM seguimiento_tarjeta WHERE clave_creacion=?', [clave])[0];
+        if (repetida) {
+          if (campos.some(campo => repetida[campo] !== fila[campo])) throw new Error('Esta solicitud ya fue guardada con otros valores.');
+          return repetida.id;
+        }
+      }
+      const cambios = anterior ? campos.filter(campo => anterior[campo] !== fila[campo]) : campos;
+      if (!cambios.length) return anterior.id;
+      const id = anterior ? anterior.id : PSA.genId();
+      if (anterior) {
+        tx.run(`UPDATE seguimiento_tarjeta SET fecha=?,tipo=?,descripcion=?,estado=?,vencimiento=?,updated_at=${AHORA} WHERE id=?`,
+          [fila.fecha, fila.tipo, fila.descripcion, fila.estado, fila.vencimiento, id]);
+      } else {
+        tx.run(`INSERT INTO seguimiento_tarjeta (id,clave_creacion,tarjeta_id,fecha,tipo,descripcion,estado,vencimiento)
+          VALUES (?,?,?,?,?,?,?,?)`, [id, clave, tarjeta.id, fila.fecha, fila.tipo, fila.descripcion, fila.estado, fila.vencimiento]);
+      }
+      const valores = registro => registro ? Object.fromEntries(campos.map(campo => [campo, registro[campo]])) : null;
+      _evento(tx, _contexto(tx, 'tarjetas', tarjeta), anterior ? 'seguimiento_modificado' : 'seguimiento_creado',
+        JSON.stringify({ registro_id: id, anterior: valores(anterior), actual: valores(fila), cambios }), tarjeta.titulo);
+      return id;
+    });
+  }
+
+  function eliminarSeguimiento(id, tarjetaId) {
+    return PSA.DB.transaccion(tx => {
+      const tarjeta = _tarjetaSeguimiento(tx, tarjetaId);
+      const registro = _registro(tx, 'seguimiento_tarjeta', id);
+      if (registro.tarjeta_id !== tarjeta.id) throw new Error('El registro no pertenece a esta tarjeta.');
+      tx.run('DELETE FROM seguimiento_tarjeta WHERE id=? AND tarjeta_id=?', [id, tarjeta.id]);
+      _evento(tx, _contexto(tx, 'tarjetas', tarjeta), 'seguimiento_eliminado',
+        JSON.stringify({ registro_id: id, anterior: registro, actual: null }), tarjeta.titulo);
+      return id;
+    });
+  }
+
+  function getSeguimiento(tarjetaId, opciones = {}) {
+    if (typeof tarjetaId !== 'string' || !tarjetaId) throw new Error('Seleccione una tarjeta.');
+    const limite = opciones.limite ?? 50;
+    const desde = opciones.desde ?? 0;
+    if (!Number.isInteger(limite) || limite < 1 || !Number.isSafeInteger(desde) || desde < 0) {
+      throw new Error('La paginación de seguimiento no es válida.');
+    }
+    return PSA.DB.consultar(`SELECT * FROM seguimiento_tarjeta WHERE tarjeta_id=?
+      ORDER BY fecha DESC,created_at DESC,id DESC LIMIT ? OFFSET ?`, [tarjetaId, Math.min(limite, 200), desde]);
+  }
+
   const TARJETAS = `
     SELECT t.*, l.nombre AS lista_nombre,l.categoria,l.tablero_id,l.archivado AS lista_archivada,
       b.nombre AS tablero_nombre,b.proyecto_id,b.archivado AS tablero_archivado,
-      p.nombre AS proyecto_nombre,p.archivado AS proyecto_archivado,r.nombre AS responsable_nombre
+      p.nombre AS proyecto_nombre,p.archivado AS proyecto_archivado,r.nombre AS responsable_nombre,
+      (SELECT count(*) FROM seguimiento_tarjeta s WHERE s.tarjeta_id=t.id AND s.estado IN ('Pendiente','En curso')) AS seguimiento_pendientes
     FROM tarjetas t JOIN listas l ON l.id=t.lista_id JOIN tableros b ON b.id=l.tablero_id
     JOIN proyectos p ON p.id=b.proyecto_id LEFT JOIN responsables r ON r.id=t.responsable_id`;
 
   PSA.Trabajo = {
+    TIPOS_SEGUIMIENTO, ESTADOS_SEGUIMIENTO, guardarSeguimiento, eliminarSeguimiento, getSeguimiento,
     PRIORIDADES, CATEGORIAS, guardarResponsable, asignarResponsableProyecto, guardarTablero, guardarLista, guardarEtiqueta,
     guardarTarjeta, archivar, reordenarListas, moverTarjeta, moverTarjetas,
     getResponsables() { return PSA.DB.consultar('SELECT * FROM responsables ORDER BY nombre,id'); },

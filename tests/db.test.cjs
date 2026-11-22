@@ -482,7 +482,7 @@ test('B2: valida copia íntegra en una instancia independiente sin modificar ori
   const conexion = app.store.get('vertex_db');
   const resultado = await app.db.validarBackup(file);
   assert.equal(resultado.valido, true);
-  assert.equal(resultado.versionEsquema, 3);
+  assert.equal(resultado.versionEsquema, 5);
   assert.equal(resultado.consultas.proyectos, 1);
   assert.equal(resultado.consultas.tableros, 1);
   assert.equal(resultado.consultas.tarjetas, 1);
@@ -614,7 +614,7 @@ test('B3: prepara un respaldo válido y lo restaura a un archivo nuevo sin cambi
   const activoAntes = handleActivo.datos.slice();
   const preparada = await app.db.prepararRestauracion(origen);
   assert.equal(preparada.preparada, true);
-  assert.equal(preparada.versionEsquema, 3);
+  assert.equal(preparada.versionEsquema, 5);
   const destinoFolder = carpeta();
   app.window.seleccion = destinoFolder;
   const resultado = await app.db.restaurarBackup();
@@ -752,7 +752,7 @@ test('B1: crea respaldo validado sin leer el archivo activo ni cambiar conexión
   assert.match(sugerido, /^VERTEX_backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.db$/);
   assert.equal(resultado.ok, true);
   assert.equal(resultado.tamano, datos.length);
-  assert.equal(resultado.versionEsquema, 3);
+  assert.equal(resultado.versionEsquema, 5);
   assert.equal(resultado.ubicacion, destino.name);
   assert.equal(destino.escrituras, 1);
   assert.deepEqual(destino.datos, datos);
@@ -1078,7 +1078,7 @@ test('migración con consentimiento, respaldo exacto, campos históricos intacto
   const migrada = new SQL.Database(destino.file.datos);
   const columnas = valores[0].columns.join(',');
   assert.deepEqual(migrada.exec(`SELECT ${columnas} FROM proyectos`), valores);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 3);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 5);
   assert.equal(migrada.exec('SELECT count(*) FROM responsables')[0].values[0][0], 0);
   assert.equal(migrada.exec('SELECT count(*) FROM actividad')[0].values[0][0], 0);
   assert.equal(migrada.exec('SELECT prioridad,archivado,responsable_id,descripcion FROM proyectos')[0].values[0][0], 'Media');
@@ -1318,6 +1318,8 @@ test('fase 5: migración v1→v2 conserva responsables y asignaciones histórica
     lista_id: lista, titulo: 'Tarjeta v1', responsable_id: responsable, etiquetas: [etiqueta]
   });
   const v1 = new SQL.Database(app.db.exportarDB());
+  v1.run('ALTER TABLE listas DROP COLUMN color');
+  v1.run('DROP TABLE seguimiento_tarjeta');
   v1.run('DROP INDEX idx_tarjeta_responsables_responsable');
   v1.run('DROP TABLE tarjeta_responsables');
   v1.run('ALTER TABLE etiquetas DROP COLUMN archivado');
@@ -1346,7 +1348,7 @@ test('fase 5: migración v1→v2 conserva responsables y asignaciones histórica
   assert.equal(Buffer.compare(Buffer.from(destino.respaldos.get(resultado.respaldo).datos),
     Buffer.from(bytes)), 0);
   const migrada = new SQL.Database(destino.file.datos);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 3);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 5);
   assert.deepEqual(Array.from(migrada.exec('SELECT tarjeta_id,responsable_id FROM tarjeta_responsables')[0].values[0]),
     [tarjeta, responsable]);
   migrada.close();
@@ -1429,6 +1431,8 @@ test('fase 6: migración v2→v3 captura títulos históricos y revierte ante fa
   const lista = app.trabajo.getListas(tablero)[0].id;
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: lista, titulo: 'Título anterior' });
   const v2 = new SQL.Database(app.db.exportarDB());
+  v2.run('ALTER TABLE listas DROP COLUMN color');
+  v2.run('DROP TABLE seguimiento_tarjeta');
   v2.run('ALTER TABLE actividad DROP COLUMN tarjeta_titulo');
   v2.run('PRAGMA user_version=2');
   const bytes = v2.export();
@@ -1450,10 +1454,223 @@ test('fase 6: migración v2→v3 captura títulos históricos y revierte ante fa
   const resultado = await app.db.migrarConexion();
   assert.equal(resultado.ok, true);
   const migrada = new SQL.Database(destino.file.datos);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 3);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 5);
   assert.equal(migrada.exec('SELECT tarjeta_titulo FROM actividad WHERE tarjeta_id=?', [tarjeta])[0].values[0][0],
     'Título anterior');
   migrada.close();
+});
+
+async function escenarioSeguimiento() {
+  const app = await entornoNuevo();
+  await app.db.saveProyecto(proyecto, true);
+  const tablero = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Seguimiento sintético' });
+  const listas = app.trabajo.getListas(tablero);
+  const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Tarjeta con seguimiento' });
+  const otra = await app.trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Otra tarjeta' });
+  return { app, tablero, listas, tarjeta, otra };
+}
+
+test('seguimiento: cuatro tipos y estados, indicadores, edición idempotente y auditoría sin duplicados', async () => {
+  const { app, tarjeta, otra } = await escenarioSeguimiento();
+  const tipos = ['Solicitud', 'Tarea pendiente', 'Realizado', 'Novedad'];
+  const estados = ['Pendiente', 'En curso', 'Realizado', 'Cancelado'];
+  const ids = [];
+  for (let indice = 0; indice < tipos.length; indice++) {
+    ids.push(await app.trabajo.guardarSeguimiento({ tarjeta_id: tarjeta, clave_creacion: 'crear-' + indice,
+      fecha: '2026-11-' + (12 + indice), tipo: tipos[indice], estado: estados[indice], descripcion: 'Descripción ' + indice }));
+    assert.equal(app.trabajo.getTarjetas().find(t => t.id === tarjeta).seguimiento_pendientes, Math.min(indice + 1, 2));
+  }
+  assert.equal(app.trabajo.getSeguimiento(otra).length, 0);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta).length, 4);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta)[0].id, ids[3]);
+  const entrada = { ...app.trabajo.getSeguimiento(tarjeta).find(s => s.id === ids[0]), estado: 'En curso',
+    fecha: '2026-12-01', tipo: 'Solicitud', descripcion: "Texto extenso O'Brien\n" + 'Detalle '.repeat(3000), vencimiento: '2026-12-20' };
+  await app.trabajo.guardarSeguimiento(entrada);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta)[0].id, ids[0]);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta).length, 4);
+  const eventos = app.trabajo.getActividad({ tarjetaId: tarjeta });
+  assert.equal(eventos.filter(e => e.tipo === 'seguimiento_creado').length, 4);
+  assert.equal(eventos.filter(e => e.tipo === 'seguimiento_modificado').length, 1);
+  const detalle = JSON.parse(eventos.find(e => e.tipo === 'seguimiento_modificado').detalle);
+  assert.equal(detalle.anterior.estado, 'Pendiente');
+  assert.equal(detalle.actual.estado, 'En curso');
+  assert.equal(detalle.actual.tipo, 'Solicitud');
+  const fechaAnterior = app.trabajo.getSeguimiento(tarjeta)[0].updated_at;
+  await app.trabajo.guardarSeguimiento(entrada);
+  assert.equal(app.trabajo.getActividad({ tarjetaId: tarjeta }).length, eventos.length);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta)[0].updated_at, fechaAnterior);
+  await app.trabajo.guardarSeguimiento({ ...entrada, estado: 'Realizado', vencimiento: '2026-12-25' });
+  assert.equal(app.trabajo.getTarjetas().find(t => t.id === tarjeta).seguimiento_pendientes, 1);
+  await app.trabajo.guardarSeguimiento({ ...entrada, estado: 'Cancelado', vencimiento: '' });
+  assert.equal(app.trabajo.getSeguimiento(tarjeta)[0].vencimiento, '');
+  await app.trabajo.eliminarSeguimiento(ids[1], tarjeta);
+  assert.equal(app.trabajo.getTarjetas().find(t => t.id === tarjeta).seguimiento_pendientes, 0);
+  const eliminado = app.trabajo.getActividad({ tarjetaId: tarjeta }).find(e => e.tipo === 'seguimiento_eliminado');
+  assert.equal(JSON.parse(eliminado.detalle).anterior.id, ids[1]);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta).length, 3);
+  assert.equal(app.trabajo.getActividad({ tarjetaId: otra }).filter(e => e.tipo.startsWith('seguimiento_')).length, 0);
+});
+
+test('seguimiento: reenvío idempotente, validaciones y aislamiento rechazan operaciones sin eventos', async () => {
+  const { app, tarjeta, otra } = await escenarioSeguimiento();
+  const entrada = { tarjeta_id: tarjeta, clave_creacion: 'misma-solicitud', fecha: '2026-11-12',
+    tipo: 'Solicitud', estado: 'Pendiente', descripcion: 'Verificar documentación' };
+  const id = await app.trabajo.guardarSeguimiento(entrada);
+  const cantidad = app.trabajo.getActividad({ tarjetaId: tarjeta }).length;
+  assert.equal(await app.trabajo.guardarSeguimiento(entrada), id);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta).length, 1);
+  await assert.rejects(app.trabajo.guardarSeguimiento({ ...entrada, descripcion: 'Otro contenido' }), /ya fue guardada/);
+  for (const cambios of [{ fecha: '' }, { fecha: '2026-02-30' }, { tipo: '' }, { tipo: 'Inválido' },
+    { descripcion: '   ' }, { estado: '' }, { vencimiento: '2026-13-01' }, { tarjeta_id: 'inexistente' }]) {
+    await assert.rejects(app.trabajo.guardarSeguimiento({ ...entrada, ...cambios, clave_creacion: 'inválida' }));
+  }
+  await assert.rejects(app.trabajo.guardarSeguimiento({ ...entrada, id, tarjeta_id: otra }), /no pertenece/);
+  await assert.rejects(app.trabajo.eliminarSeguimiento(id, otra), /no pertenece/);
+  assert.equal(app.trabajo.getActividad({ tarjetaId: tarjeta }).length, cantidad);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta).length, 1);
+});
+
+test('seguimiento: movimiento, archivo y reapertura conservan registros y auditoría', async () => {
+  const { app, tarjeta, listas } = await escenarioSeguimiento();
+  const id = await app.trabajo.guardarSeguimiento({ tarjeta_id: tarjeta, fecha: '2026-11-12',
+    tipo: 'Novedad', estado: 'Pendiente', descripcion: 'Conservar al mover', vencimiento: '2026-12-01' });
+  await app.trabajo.moverTarjeta(tarjeta, listas[1].id, 0);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta)[0].id, id);
+  await app.trabajo.archivar('tarjeta', tarjeta, true);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta)[0].id, id);
+  await assert.rejects(app.trabajo.guardarSeguimiento({ id, tarjeta_id: tarjeta, estado: 'Realizado' }), /archivado/);
+  await assert.rejects(app.trabajo.eliminarSeguimiento(id, tarjeta), /archivado/);
+  await app.trabajo.archivar('tarjeta', tarjeta, false);
+  await app.trabajo.archivar('lista', listas[1].id, true);
+  await assert.rejects(app.trabajo.eliminarSeguimiento(id, tarjeta), /archivado/);
+  await app.trabajo.archivar('lista', listas[1].id, false);
+  const reopen = entorno(app.store.get('vertex_db'));
+  await reopen.db.init();
+  assert.equal(reopen.trabajo.getSeguimiento(tarjeta)[0].descripcion, 'Conservar al mover');
+  assert.equal(reopen.trabajo.getTarjetas().find(t => t.id === tarjeta).seguimiento_pendientes, 1);
+  assert.equal(reopen.trabajo.getActividad({ tarjetaId: tarjeta }).filter(e => e.tipo === 'seguimiento_creado').length, 1);
+});
+
+test('seguimiento: fallos de escritura no publican registros ni auditoría parcial y permiten reintentar', async () => {
+  const { app, tarjeta } = await escenarioSeguimiento();
+  const file = app.window.seleccion.file;
+  const entrada = { tarjeta_id: tarjeta, clave_creacion: 'reintento', fecha: '2026-11-12',
+    tipo: 'Tarea pendiente', estado: 'Pendiente', descripcion: 'Trabajo' };
+  const cantidad = app.trabajo.getActividad({ tarjetaId: tarjeta }).length;
+  file.falloCierre = true;
+  await assert.rejects(app.trabajo.guardarSeguimiento(entrada), /cerrar/);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta).length, 0);
+  assert.equal(app.trabajo.getActividad({ tarjetaId: tarjeta }).length, cantidad);
+  file.falloCierre = false;
+  const id = await app.trabajo.guardarSeguimiento(entrada);
+  file.fallo = true;
+  await assert.rejects(app.trabajo.guardarSeguimiento({ id, tarjeta_id: tarjeta, estado: 'Realizado' }), /espacio/);
+  await assert.rejects(app.trabajo.eliminarSeguimiento(id, tarjeta), /espacio/);
+  assert.equal(app.trabajo.getSeguimiento(tarjeta)[0].estado, 'Pendiente');
+  assert.equal(app.trabajo.getActividad({ tarjetaId: tarjeta }).length, cantidad + 1);
+  file.fallo = false;
+  await app.trabajo.eliminarSeguimiento(id, tarjeta);
+  const reopen = entorno(app.store.get('vertex_db'));
+  await reopen.db.init();
+  assert.equal(reopen.trabajo.getSeguimiento(tarjeta).length, 0);
+  assert.equal(reopen.trabajo.getActividad({ tarjetaId: tarjeta }).filter(e => e.tipo === 'seguimiento_eliminado').length, 1);
+});
+
+test('seguimiento: migración v3→v4 aditiva con respaldo exacto, rollback e idempotencia', async () => {
+  const app = await entornoNuevo();
+  await app.db.saveProyecto(proyecto, true);
+  const tablero = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Migración seguimiento' });
+  const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: app.trabajo.getListas(tablero)[0].id, titulo: 'Conservar' });
+  const v3 = new SQL.Database(app.db.exportarDB());
+  v3.run('ALTER TABLE listas DROP COLUMN color');
+  v3.run('DROP TABLE seguimiento_tarjeta');
+  v3.run('PRAGMA user_version=3');
+  const anteriores = v3.exec('SELECT * FROM actividad ORDER BY id');
+  const bytes = v3.export();
+  v3.close();
+  const rollback = new SQL.Database(bytes);
+  rollback.run('PRAGMA foreign_keys=ON');
+  const ejecutar = rollback.run.bind(rollback);
+  rollback.run = (sql, params) => {
+    if (sql === 'PRAGMA user_version=4') throw new Error('Fallo v4 simulado');
+    return ejecutar(sql, params);
+  };
+  assert.throws(() => app.esquema.migrar(rollback), /Fallo v4/);
+  assert.equal(rollback.exec('PRAGMA user_version')[0].values[0][0], 3);
+  assert.equal(rollback.exec("SELECT name FROM sqlite_master WHERE name='seguimiento_tarjeta'").length, 0);
+  rollback.close();
+  const destino = await solicitarMigracion(app, bytes);
+  assert.equal(destino.file.escrituras, 0);
+  const resultado = await app.db.migrarConexion();
+  assert.equal(Buffer.compare(Buffer.from(destino.respaldos.get(resultado.respaldo).datos), Buffer.from(bytes)), 0);
+  assert.equal(app.trabajo.getTarjetas()[0].id, tarjeta);
+  const migrada = new SQL.Database(destino.file.datos);
+  migrada.run('PRAGMA foreign_keys=ON');
+  app.esquema.validar(migrada);
+  app.esquema.migrar(migrada);
+  assert.deepEqual(migrada.exec('SELECT * FROM actividad ORDER BY id'), anteriores);
+  assert.equal(migrada.exec('SELECT count(*) FROM seguimiento_tarjeta')[0].values[0][0], 0);
+  assert.throws(() => migrada.run(`INSERT INTO seguimiento_tarjeta
+    (id,tarjeta_id,clave_creacion,fecha,tipo,descripcion,estado) VALUES (?,?,?,?,?,?,?)`,
+  ['s1', 'inexistente', 'c1', '2026-11-12', 'Solicitud', 'Prueba', 'Pendiente']), /FOREIGN KEY/);
+  migrada.close();
+});
+
+test('colores de listas: migración v4 segura y persistencia independiente', async () => {
+  const app = await entornoNuevo();
+  await app.db.saveProyecto(proyecto, true);
+  const tablero = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Colores' });
+  const listas = app.trabajo.getListas(tablero);
+  const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Conservar', descripcion: 'Descripción intacta' });
+  const v4 = new SQL.Database(app.db.exportarDB());
+  v4.run('ALTER TABLE listas DROP COLUMN color');
+  v4.run('PRAGMA user_version=4');
+  const anteriores = v4.exec('SELECT * FROM listas ORDER BY id');
+  const bytes = v4.export();
+  v4.close();
+  const rollback = new SQL.Database(bytes);
+  rollback.run('PRAGMA foreign_keys=ON');
+  const ejecutar = rollback.run.bind(rollback);
+  rollback.run = (sql, params) => {
+    if (sql === 'PRAGMA user_version=5') throw new Error('Fallo v5 simulado');
+    return ejecutar(sql, params);
+  };
+  assert.throws(() => app.esquema.migrar(rollback), /Fallo v5/);
+  assert.equal(rollback.exec('PRAGMA user_version')[0].values[0][0], 4);
+  assert.equal(rollback.exec('PRAGMA table_info(listas)')[0].values.some(row => row[1] === 'color'), false);
+  rollback.close();
+  const destino = await solicitarMigracion(app, bytes);
+  const resultado = await app.db.migrarConexion();
+  assert.deepEqual(Buffer.from(destino.respaldos.get(resultado.respaldo).datos), Buffer.from(bytes));
+  const migrada = new SQL.Database(destino.file.datos);
+  migrada.run('PRAGMA foreign_keys=ON');
+  app.esquema.validar(migrada);
+  app.esquema.migrar(migrada);
+  assert.deepEqual(migrada.exec('SELECT ' + anteriores[0].columns.join(',') + ' FROM listas ORDER BY id'), anteriores);
+  assert.throws(() => migrada.run('UPDATE listas SET color=? WHERE id=?', ['#zzzzzz', listas[0].id]), /CHECK/);
+  migrada.close();
+  assert.ok(app.trabajo.getListas(tablero).every(lista => lista.color === ''));
+  await app.trabajo.guardarLista({ id: listas[0].id, color: '#AABBCC' });
+  await app.trabajo.guardarLista({ id: listas[1].id, color: '#123456' });
+  await assert.rejects(app.trabajo.guardarLista({ id: listas[0].id, color: '#bad' }), /color/);
+  await assert.rejects(app.trabajo.guardarLista({ id: listas[0].id, color: null }), /color/);
+  const actividad = app.trabajo.getActividad().length;
+  const modificada = app.trabajo.getListas(tablero)[0].updated_at;
+  await app.trabajo.guardarLista({ id: listas[0].id, color: '#aabbcc' });
+  assert.equal(app.trabajo.getActividad().length, actividad);
+  assert.equal(app.trabajo.getListas(tablero)[0].updated_at, modificada);
+  destino.file.fallo = true;
+  await assert.rejects(app.trabajo.guardarLista({ id: listas[0].id, color: '#ffffff' }), /confirmada/);
+  assert.equal(app.trabajo.getListas(tablero)[0].color, '#aabbcc');
+  destino.file.fallo = false;
+  const reapertura = entorno(app.store.get('vertex_db'));
+  await reapertura.db.init();
+  assert.equal(reapertura.trabajo.getListas(tablero)[0].color, '#aabbcc');
+  assert.equal(reapertura.trabajo.getListas(tablero)[1].color, '#123456');
+  assert.equal(reapertura.trabajo.getTarjetas().find(t => t.id === tarjeta).descripcion, 'Descripción intacta');
+  await reapertura.trabajo.guardarLista({ id: listas[0].id, color: '' });
+  assert.equal(reapertura.trabajo.getListas(tablero)[0].color, '');
+  assert.equal(reapertura.trabajo.getListas(tablero)[1].color, '#123456');
 });
 
 test('FK y restricciones se aplican tras clonar/exportar y protegen relaciones', async () => {

@@ -1,4 +1,14 @@
-# Persistencia relacional y migraciones — esquema 3
+# Persistencia relacional y migraciones — esquema 5
+
+## Colores de encabezados: 4 → 5 (2026-11-20)
+
+La migración aditiva incorpora `listas.color TEXT NOT NULL DEFAULT ''` con `CHECK` que acepta únicamente vacío o `#RRGGBB` hexadecimal. No agrega tablas, índices ni relaciones, ni altera los datos existentes. Las listas existentes y nuevas usan vacío (color predeterminado). Las bases v4 se validan antes de solicitar consentimiento y respaldo exacto. Ver [personalización de tableros](tableros-personalizacion.md).
+
+## Seguimiento de tarjetas: 3 → 4 (2026-11-12)
+
+El esquema vigente agrega únicamente `seguimiento_tarjeta`, con FK restrictiva a `tarjetas`, clave de creación única, fecha, tipo, descripción, estado, vencimiento y timestamps. Índices por tarjeta/fecha y tarjeta/estado. No reconstruye tablas, elimina datos ni modifica journal/WAL. La auditoría se conserva en `actividad` mediante la misma transacción de cada operación. La validación histórica `validarV3()` conserva el flujo de consentimiento y respaldo exacto existente; no se migra una base por el mero hecho de abrirla.
+
+El diseño completo y los resultados históricos están en [seguimiento-tarjetas.md](seguimiento-tarjetas.md). Solo se aplicó a bases sintéticas. La aplicación local requiere revisión antes de autorizar una migración productiva. Las secciones siguientes documentan la evolución previa hasta v3; el destino vigente de migración y de bases nuevas es v5.
 
 **Fecha:** 2026-10-25
 
@@ -16,9 +26,9 @@
 
 Orden de carga: sql.js, migraciones, DB, trabajo, proyectos, tableros, calendario, actividad, dashboard y app. Se conserva `window.PSA`, sin paquetes nuevos, backend ni bundler.
 
-## Esquema
+## Esquema histórico hasta v3
 
-`PRAGMA user_version=3` identifica el esquema actual; no equivale a la versión de la aplicación. Una versión desconocida superior se rechaza sin escritura.
+`PRAGMA user_version=3` identificaba ese esquema histórico; la versión vigente es 5 y no equivale a la versión de la aplicación. Una versión desconocida superior se rechaza sin escritura.
 
 | Tabla | Campos y comportamiento |
 |---|---|
@@ -42,7 +52,7 @@ Se habilitan las FK al cargar, clonar y después de exportar: sql.js reabre la c
 
 Los campos de fecha de planificación son cadenas de calendario locales `YYYY-MM-DD`; no representan instantes y no se convierten a UTC. La API valida fechas reales y que inicio no sea posterior a vencimiento. Los timestamps de actividad sí usan UTC ISO 8601; la UI los presenta en la zona local. Mover tarjetas no cambia sus fechas.
 
-## Migración con consentimiento
+## Migración con consentimiento (descripción histórica hasta v3)
 
 1. Al conectar una base sin versión se valida que tenga los campos y restricciones históricos y no tablas ajenas. La migración la lleva de 0 a 1, luego a 2 y finalmente a 3 en una transacción.
 2. Al conectar una base versión 1, se valida su esquema antes de solicitar actualización a versión 3.

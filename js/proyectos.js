@@ -225,7 +225,7 @@
         </td>
         <td><span class="tag ${CLASE_IMPL[p.implementacion] || 'imp-no'}">${e(p.implementacion || 'No iniciado')}</span></td>
         <td><span class="tag ${CLASE_CUMPL[p.cumplimiento] || ''}">${e(p.cumplimiento)}</span></td>
-        <td class="project-objective">${e(p.objetivo)}</td>
+        <td class="project-objective"><div class="project-objective-text">${e(p.objetivo)}</div></td>
         <td class="project-result">${e(p.resultado)}</td>
         <td class="row-actions no-print">
         </td>`;

@@ -163,6 +163,7 @@ PSA.renderTodo = function () {
   PSA.Tableros.render();
   PSA.Calendario.render();
   PSA.Actividad.render();
+  PSA.Seguimiento.render();
 };
 
 function _estadoDatos(mensaje, error = false) {
@@ -519,6 +520,7 @@ PSA.gestionarConexionDB = async function (elegirCarpeta = false) {
       PSA.Tableros.reiniciar();
       PSA.Calendario.reiniciar();
       PSA.Actividad.reiniciar();
+      PSA.Seguimiento.reiniciar();
       PSA.renderTodo();
       PSA.toast(PSA.DB.estado.error || 'Conectado a ' + PSA.DB.estado.ubicacion, PSA.DB.estado.error ? 'error' : undefined);
     }
@@ -536,6 +538,7 @@ PSA.confirmarMigracion = async function () {
     PSA.Tableros.reiniciar();
     PSA.Calendario.reiniciar();
     PSA.Actividad.reiniciar();
+    PSA.Seguimiento.reiniciar();
     PSA.renderTodo();
     PSA.toast('Base actualizada. Respaldo: ' + resultado.respaldo);
   } catch (e) {

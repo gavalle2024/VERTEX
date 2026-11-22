@@ -1,7 +1,7 @@
 'use strict';
 
 (function () {
-  const VERSION = 3;
+  const VERSION = 5;
   const CAMPOS_LEGACY = [
     'id', 'nombre', 'responsable', 'division', 'inicio', 'meta', 'fin', 'estado',
     'avance', 'implementacion', 'cumplimiento', 'objetivo', 'resultado', 'observaciones',
@@ -116,6 +116,26 @@
       (SELECT titulo FROM tarjetas WHERE tarjetas.id=actividad.tarjeta_id),'')
       WHERE tarjeta_id IS NOT NULL;
   `;
+  const MIGRACION_4 = `
+    CREATE TABLE seguimiento_tarjeta (
+      id TEXT PRIMARY KEY NOT NULL,
+      tarjeta_id TEXT NOT NULL REFERENCES tarjetas(id) ON DELETE RESTRICT,
+      clave_creacion TEXT NOT NULL UNIQUE,
+      fecha TEXT NOT NULL CHECK(length(fecha)=10 AND fecha GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+      tipo TEXT NOT NULL CHECK(tipo IN ('Solicitud','Tarea pendiente','Realizado','Novedad')),
+      descripcion TEXT NOT NULL CHECK(length(trim(descripcion)) > 0),
+      estado TEXT NOT NULL CHECK(estado IN ('Pendiente','En curso','Realizado','Cancelado')),
+      vencimiento TEXT NOT NULL DEFAULT '' CHECK(vencimiento='' OR
+        (length(vencimiento)=10 AND vencimiento GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')),
+      created_at ${FECHA}, updated_at ${FECHA}
+    );
+    CREATE INDEX idx_seguimiento_tarjeta_fecha ON seguimiento_tarjeta(tarjeta_id,fecha DESC,created_at DESC,id);
+    CREATE INDEX idx_seguimiento_tarjeta_estado ON seguimiento_tarjeta(tarjeta_id,estado);
+  `;
+  const MIGRACION_5 = `
+    ALTER TABLE listas ADD COLUMN color TEXT NOT NULL DEFAULT ''
+      CHECK(color = '' OR (length(color) = 7 AND color GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'));
+  `;
   const COLUMNAS_V1 = {
     proyectos: [...CAMPOS_LEGACY, 'descripcion', 'prioridad', 'archivado', 'responsable_id'],
     responsables: ['id', 'nombre', 'archivado', 'created_at', 'updated_at'],
@@ -132,16 +152,22 @@
     etiquetas: [...COLUMNAS_V1.etiquetas, 'archivado'],
     tarjeta_responsables: ['tarjeta_id', 'responsable_id', 'created_at']
   };
-  const COLUMNAS = {
+  const COLUMNAS_V3 = {
     ...COLUMNAS_V2,
     actividad: [...COLUMNAS_V1.actividad, 'tarjeta_titulo']
   };
+  const COLUMNAS_V4 = {
+    ...COLUMNAS_V3,
+    seguimiento_tarjeta: ['id', 'tarjeta_id', 'clave_creacion', 'fecha', 'tipo', 'descripcion', 'estado', 'vencimiento', 'created_at', 'updated_at']
+  };
+  const COLUMNAS = { ...COLUMNAS_V4, listas: [...COLUMNAS_V1.listas, 'color'] };
   const INDICES_V1 = [
     'idx_proyectos_responsable', 'idx_tableros_proyecto', 'idx_listas_tablero',
     'idx_tarjetas_lista', 'idx_tarjetas_responsable', 'idx_tarjetas_vencimiento',
     'idx_etiquetas_tarjeta', 'idx_actividad_proyecto', 'idx_actividad_tablero', 'idx_actividad_tarjeta'
   ];
-  const INDICES = [...INDICES_V1, 'idx_tarjeta_responsables_responsable'];
+  const INDICES_V2 = [...INDICES_V1, 'idx_tarjeta_responsables_responsable'];
+  const INDICES = [...INDICES_V2, 'idx_seguimiento_tarjeta_fecha', 'idx_seguimiento_tarjeta_estado'];
   const RELACIONES_V1 = {
     proyectos: { responsable_id: 'responsables' },
     tableros: { proyecto_id: 'proyectos' },
@@ -154,7 +180,7 @@
     ...RELACIONES_V1,
     tarjeta_responsables: { tarjeta_id: 'tarjetas', responsable_id: 'responsables' }
   };
-  const RELACIONES = RELACIONES_V2;
+  const RELACIONES = { ...RELACIONES_V2, seguimiento_tarjeta: { tarjeta_id: 'tarjetas' } };
 
   function version(db) {
     return db.exec('PRAGMA user_version')[0].values[0][0];
@@ -214,7 +240,15 @@
   }
 
   function validarV2(db) {
-    _validarVersion(db, 2, COLUMNAS_V2, INDICES, RELACIONES_V2);
+    _validarVersion(db, 2, COLUMNAS_V2, INDICES_V2, RELACIONES_V2);
+  }
+
+  function validarV3(db) {
+    _validarVersion(db, 3, COLUMNAS_V3, INDICES_V2, RELACIONES_V2);
+  }
+
+  function validarV4(db) {
+    _validarVersion(db, 4, COLUMNAS_V4, INDICES, RELACIONES);
   }
 
   function validar(db) {
@@ -242,6 +276,14 @@
       validarV2(db);
       return true;
     }
+    if (actual === 3) {
+      validarV3(db);
+      return true;
+    }
+    if (actual === 4) {
+      validarV4(db);
+      return true;
+    }
     validar(db);
     return false;
   }
@@ -252,6 +294,8 @@
     if (actual === 0) validarLegacy(db);
     else if (actual === 1) validarV1(db);
     else if (actual === 2) validarV2(db);
+    else if (actual === 3) validarV3(db);
+    else if (actual === 4) validarV4(db);
     else throw new Error('No existe una migración para esta versión.');
     const original = actual === 0 ? db.exec(`SELECT ${CAMPOS_LEGACY.join(',')} FROM proyectos ORDER BY id`) : null;
     db.run('BEGIN IMMEDIATE');
@@ -270,8 +314,18 @@
         db.run('PRAGMA user_version=2');
         validarV2(db);
       }
-      db.run(MIGRACION_3);
-      db.run('PRAGMA user_version=3');
+      if (actual < 3) {
+        db.run(MIGRACION_3);
+        db.run('PRAGMA user_version=3');
+        validarV3(db);
+      }
+      if (actual < 4) {
+        db.run(MIGRACION_4);
+        db.run('PRAGMA user_version=4');
+        validarV4(db);
+      }
+      db.run(MIGRACION_5);
+      db.run('PRAGMA user_version=5');
       validar(db);
       db.run('COMMIT');
     } catch (e) {
@@ -281,5 +335,5 @@
   }
 
   window.PSA = window.PSA || {};
-  window.PSA.Esquema = { VERSION, preparar, migrar, validar, validarV1, validarV2 };
+  window.PSA.Esquema = { VERSION, preparar, migrar, validar, validarV1, validarV2, validarV3, validarV4 };
 })();

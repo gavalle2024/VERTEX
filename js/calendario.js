@@ -6,6 +6,7 @@
   const escape = value => PSA.escapeHtml(value);
   let referencia = new Date();
   let vista = 'mes';
+  let origenFicha = null;
 
   function _clave(fecha) {
     return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
@@ -79,27 +80,61 @@
 
   function _tarjetaEvento(evento) {
     const tarjeta = evento.tarjeta;
-    const prioridad = tarjeta.prioridad === 'Urgente' ? 'Crítica' : tarjeta.prioridad;
-    const responsables = (tarjeta.responsables || []).map(responsable => responsable.nombre).join(', ') || 'Sin responsables';
     const hoy = _hoy();
     const vencida = tarjeta.vencimiento && tarjeta.vencimiento < hoy && !tarjeta.completada;
-    const proximo = tarjeta.vencimiento && tarjeta.vencimiento >= hoy &&
-      tarjeta.vencimiento <= _clave(_sumar(_desdeClave(hoy), 6)) && !tarjeta.completada;
     return `<article class="calendar-event${vencida ? ' calendar-event-overdue' : ''}">
       <div class="calendar-event-heading">
-        <button type="button" class="calendar-open-card" data-card-id="${escape(tarjeta.id)}">
+        <button type="button" class="calendar-open-card" data-card-id="${escape(tarjeta.id)}"
+          aria-controls="calendario-ficha" aria-expanded="false" title="${escape(tarjeta.titulo)}">
           ${escape(tarjeta.titulo)}
         </button>
-        <span class="work-badge">${escape(evento.etiqueta)}</span>
+        <button type="button" class="calendar-history" data-card-id="${escape(tarjeta.id)}"
+          title="Ver historial" aria-label="Ver historial de ${escape(tarjeta.titulo)}">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2"/></svg>
+        </button>
       </div>
-      <p>${escape(tarjeta.tablero_nombre)} · ${escape(tarjeta.lista_nombre)}</p>
-      <p>Vencimiento: ${escape(PSA.formatFecha(tarjeta.vencimiento))} · Prioridad: ${escape(prioridad)}</p>
-      <p>Responsables: ${escape(responsables)}${vencida ? ' · Vencida' :
-        proximo ? ' · Vence pronto' : tarjeta.completada ? ' · Completada' : ''}</p>
-      <button type="button" class="btn btn-ghost btn-sm calendar-history" data-card-id="${escape(tarjeta.id)}">
-        Ver historial
-      </button>
     </article>`;
+  }
+
+  function _cerrarFicha(enfocar = false) {
+    const origen = origenFicha;
+    if (origen) origen.setAttribute('aria-expanded', 'false');
+    origenFicha = null;
+    $('calendario-ficha').hidden = true;
+    delete $('calendario-ficha').dataset.cardId;
+    if (enfocar && origen?.isConnected && $('v-calendario').classList.contains('active')) origen.focus({ preventScroll: true });
+  }
+
+  function _posicionarFicha() {
+    const ficha = $('calendario-ficha');
+    if (ficha.hidden || !origenFicha) return;
+    if (!origenFicha.isConnected) { _cerrarFicha(); return; }
+    PSA.FichaInformativa.posicionar(ficha, origenFicha);
+  }
+
+  function _abrirFicha(boton, enfocar = true) {
+    const tarjeta = _tarjetas().find(fila => fila.id === boton.dataset.cardId);
+    if (!tarjeta) { _cerrarFicha(); return; }
+    if (origenFicha) origenFicha.setAttribute('aria-expanded', 'false');
+    origenFicha = boton;
+    const responsables = (tarjeta.responsables || []).map(responsable => responsable.nombre).filter(Boolean).join(', ') || tarjeta.responsable_nombre;
+    const datos = [
+      ['Tablero', tarjeta.tablero_nombre], ['Etapa', tarjeta.lista_nombre],
+      ['Responsables', responsables], ['Inicio', tarjeta.inicio ? PSA.formatFecha(tarjeta.inicio) : ''],
+      ['Vencimiento', tarjeta.vencimiento ? PSA.formatFecha(tarjeta.vencimiento) : ''],
+      ['Estado', tarjeta.completada === 1 ? 'Completada' : tarjeta.completada === 0 ? 'No completada' : ''],
+      ['Descripción', tarjeta.descripcion]
+    ];
+    $('calendario-ficha-contenido').innerHTML = `<h3 id="calendario-ficha-titulo">${escape(tarjeta.titulo)}</h3>
+      <dl>${datos.filter(([, valor]) => typeof valor === 'string' && valor.trim()).map(([nombre, valor]) =>
+        `<div class="calendar-info-field"><dt>${nombre}</dt><dd class="preserve-text">${escape(valor)}</dd></div>`).join('')}</dl>`;
+    const ficha = $('calendario-ficha');
+    ficha.dataset.cardId = tarjeta.id;
+    ficha.hidden = false;
+    if (enfocar) ficha.scrollTop = 0;
+    boton.setAttribute('aria-expanded', 'true');
+    _posicionarFicha();
+    if (enfocar) ficha.focus({ preventScroll: true });
   }
 
   function _celda(fecha, mesActual, porFecha) {
@@ -172,6 +207,7 @@
 
   function render() {
     if (!$('calendario-contenido')) return;
+    const fichaId = origenFicha?.dataset.cardId;
     vista = $('calendario-vista').value || vista;
     const tarjetas = _tarjetas();
     const porFecha = _crearEventosPorFecha(tarjetas);
@@ -180,6 +216,12 @@
     if (vista === 'semana') _renderSemana(porFecha);
     else if (vista === 'agenda') _renderAgenda(porFecha);
     else _renderMes(porFecha);
+    if (fichaId) {
+      const nuevoOrigen = Array.from($('calendario-contenido').querySelectorAll('.calendar-open-card'))
+        .find(boton => boton.dataset.cardId === fichaId);
+      if (nuevoOrigen && $('v-calendario').classList.contains('active')) _abrirFicha(nuevoOrigen, false);
+      else _cerrarFicha();
+    }
   }
 
   function _moverPeriodo(direccion) {
@@ -189,6 +231,7 @@
   }
 
   function reiniciar() {
+    _cerrarFicha();
     referencia = new Date();
     vista = 'mes';
     $('calendario-vista').value = vista;
@@ -210,15 +253,37 @@
       const historial = event.target.closest('.calendar-history');
       if (abrir) {
         try {
-          PSA.Tableros.abrirTarjeta(abrir.dataset.cardId);
+          _abrirFicha(abrir);
         } catch (error) {
           console.error('[PSA.Calendario] No se pudo abrir la tarjeta:', error);
           PSA.toast(error.message, 'error');
         }
       } else if (historial) {
+        _cerrarFicha();
         PSA.Actividad.mostrarTarjeta(historial.dataset.cardId);
       }
     });
+    $('calendario-ficha-cerrar').addEventListener('click', () => _cerrarFicha(true));
+    document.addEventListener('click', event => {
+      if ($('calendario-ficha').hidden || $('calendario-ficha').contains(event.target)) return;
+      const titulo = event.target.closest('.calendar-open-card');
+      if (titulo && $('calendario-contenido').contains(titulo)) return;
+      if (document.querySelector('dialog[open]')) return;
+      _cerrarFicha();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || $('calendario-ficha').hidden || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      _cerrarFicha(true);
+    });
+    document.addEventListener('scroll', event => {
+      if (!$('calendario-ficha').contains(event.target)) _posicionarFicha();
+    }, true);
+    window.addEventListener('resize', _posicionarFicha);
+    new MutationObserver(() => {
+      if (!$('v-calendario').classList.contains('active')) _cerrarFicha();
+    }).observe($('v-calendario'), { attributes: true, attributeFilter: ['class'] });
     render();
   });
 
