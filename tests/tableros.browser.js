@@ -127,7 +127,8 @@ window.probarPresentacionTableros = async function () {
   accion('abrir', a).click();
   check(!document.getElementById('tablero-detalle').textContent.includes('Descripción <b>primera') &&
     !document.querySelector('.work-card').textContent.includes('Descripción privada de tarjeta') &&
-    document.querySelector('.work-card').textContent.includes('Tarjeta'), 'Detalle y tarjeta ocultan solo las descripciones');
+    document.querySelector('.work-card').textContent.includes('Tarjeta') &&
+    !document.querySelector('.work-card-labels'), 'Detalle oculta descripciones y tarjetas sin etiquetas no dejan contenedores vacíos');
   const cambiar = async (id, color, predeterminado = false) => {
     accion('color-lista', id).click();
     const form = document.getElementById('trabajo-form');
@@ -164,6 +165,93 @@ window.probarPresentacionTableros = async function () {
     document.querySelector(`.kanban-list[data-list-id="${CSS.escape(listas[1].id)}"] .work-list-custom`),
   'Color conservado al cambiar de tablero');
   return { resultados, archivo: Array.from(window.__archivoPruebaTableros.datos), tablero: a, lista: listas[1].id };
+};
+
+window.probarEtiquetasVisiblesTarjetas = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  await prepararPruebaTableros();
+  document.getElementById('p-nombre').value = 'Proyecto etiquetas visibles';
+  document.getElementById('p-responsable').value = 'Responsable';
+  document.getElementById('p-inicio').value = '2026-01-01';
+  await PSA.Proyectos.guardarProyecto();
+  const proyecto = PSA.DB.getProyectos()[0];
+  const tablero = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Tablero de etiquetas' });
+  const lista = PSA.Trabajo.getListas(tablero)[0];
+  const etiquetaUno = await PSA.Trabajo.guardarEtiqueta({ nombre: 'Operaciones', color: '#336699' });
+  const nombreEscapado = 'Control & <script>sin ejecutar</script>';
+  const etiquetaDos = await PSA.Trabajo.guardarEtiqueta({ nombre: nombreEscapado, color: '#aa3311' });
+  const nombreLargo = 'Etiqueta de nombre extenso '.repeat(2).trim();
+  const etiquetaLarga = await PSA.Trabajo.guardarEtiqueta({ nombre: nombreLargo, color: '#777777' });
+  const sinEtiquetas = await PSA.Trabajo.guardarTarjeta({
+    lista_id: lista.id, titulo: 'Sin etiquetas', descripcion: 'Descripción sin cambios'
+  });
+  const unaEtiqueta = await PSA.Trabajo.guardarTarjeta({
+    lista_id: lista.id, titulo: 'Una etiqueta', etiquetas: [etiquetaUno]
+  });
+  const variasEtiquetas = await PSA.Trabajo.guardarTarjeta({
+    lista_id: lista.id, titulo: 'Varias etiquetas', etiquetas: [etiquetaUno, etiquetaDos, etiquetaLarga]
+  });
+  PSA.cambiarTab('v-tableros', 'v-tableros');
+  PSA.Tableros.render();
+  document.querySelector(`[data-accion="abrir"][data-id="${CSS.escape(tablero)}"]`).click();
+
+  const tarjeta = id => document.querySelector(`.work-card[data-card-id="${CSS.escape(id)}"]`);
+  const contenedor = id => tarjeta(id).querySelector('.work-card-labels');
+  check(!contenedor(sinEtiquetas) && tarjeta(sinEtiquetas).textContent.includes('Sin etiquetas'),
+    'Sin etiquetas: no se genera contenedor vacío ni se altera la tarjeta');
+  check(contenedor(unaEtiqueta)?.children.length === 1 &&
+    contenedor(unaEtiqueta).textContent.includes('Operaciones') &&
+    tarjeta(unaEtiqueta).querySelector('h4').nextElementSibling === contenedor(unaEtiqueta),
+  'Una etiqueta: visible inmediatamente debajo del título');
+  check(contenedor(variasEtiquetas)?.children.length === 3 &&
+    contenedor(variasEtiquetas).textContent.includes(nombreEscapado) &&
+    contenedor(variasEtiquetas).textContent.includes(nombreLargo) &&
+    !contenedor(variasEtiquetas).querySelector('script') &&
+    !contenedor(variasEtiquetas).closest('.work-card-more'),
+  'Varias etiquetas: nombres completos escapados fuera de Más información');
+  check(contenedor(variasEtiquetas).querySelector('.work-color-336699-light') &&
+    contenedor(variasEtiquetas).querySelector('.work-color-aa3311-light') &&
+    contenedor(variasEtiquetas).querySelector('.work-color-777777-dark'),
+  'Cada etiqueta conserva su color configurado');
+
+  const luminancia = color => {
+    const canales = color.match(/\d+/g).slice(0, 3).map(canal => {
+      const normalizado = Number(canal) / 255;
+      return normalizado <= 0.04045 ? normalizado / 12.92 : ((normalizado + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * canales[0] + 0.7152 * canales[1] + 0.0722 * canales[2];
+  };
+  const contraste = (fondo, texto) => {
+    const valores = [luminancia(fondo), luminancia(texto)].sort((a, b) => b - a);
+    return (valores[0] + 0.05) / (valores[1] + 0.05);
+  };
+  let coloresClaro;
+  for (const tema of ['light', 'dark']) {
+    document.documentElement.dataset.theme = tema;
+    const grupo = contenedor(variasEtiquetas);
+    const colores = Array.from(grupo.querySelectorAll('.work-badge')).map(elemento => ({
+      fondo: getComputedStyle(elemento).backgroundColor,
+      texto: getComputedStyle(elemento).color
+    }));
+    check(getComputedStyle(grupo).display !== 'none' &&
+      grupo.children.length === 3 &&
+      colores.every(color => contraste(color.fondo, color.texto) >= 4.5),
+    'Etiquetas visibles con contraste WCAG AA en tema ' + tema);
+    if (tema === 'light') coloresClaro = colores;
+    else check(JSON.stringify(colores) === JSON.stringify(coloresClaro),
+      'Colores y contraste de etiquetas se conservan al cambiar de tema');
+    check(Array.from(grupo.querySelectorAll('.work-badge')).every(elemento =>
+      elemento.scrollWidth <= elemento.clientWidth),
+    'Nombres de etiquetas largos no desbordan en tema ' + tema);
+  }
+  check(PSA.Trabajo.getTarjetaEtiquetas(variasEtiquetas).length === 3 &&
+    tarjeta(variasEtiquetas).querySelector('.work-card-menu [data-accion="tarjeta"]'),
+  'Relaciones persistidas y acciones de tarjeta permanecen disponibles');
+  return { resultados, etiquetas: [etiquetaUno, etiquetaDos, etiquetaLarga] };
 };
 
 window.probarPersistenciaA3 = async function () {

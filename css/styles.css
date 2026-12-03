@@ -971,6 +971,7 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
 .work-card h4 { margin: 0 0 6px; font-size: 14px; line-height: 1.3; }
 .work-card h4 button { display: block; width: 100%; padding: 0; border: 0; color: var(--navy); background: transparent; font: inherit; font-weight: 700; text-align: left; overflow-wrap: anywhere; white-space: normal; }
 .work-card-primary { display: grid; gap: 4px; }
+.work-card-labels { margin: 0 0 6px; }
 .work-card-primary .work-badges { margin: 0; }
 .work-card-primary .work-badge { padding: 1px 6px; font-size: 10.5px; }
 .work-card .work-due, .work-card .work-overdue { margin: 2px 0 0; font-size: 11px; line-height: 1.35; }

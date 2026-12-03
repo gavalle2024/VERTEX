@@ -45,8 +45,13 @@
     if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return '';
     const hexadecimal = color.toLowerCase();
     const rgb = parseInt(hexadecimal.slice(1), 16);
-    const luminancia = 0.299 * (rgb >> 16 & 255) + 0.587 * (rgb >> 8 & 255) + 0.114 * (rgb & 255);
-    const clase = 'work-color-' + hexadecimal.slice(1) + (luminancia < 145 ? '-light' : '-dark');
+    const canales = [rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255].map(canal => {
+      const normalizado = canal / 255;
+      return normalizado <= 0.04045 ? normalizado / 12.92 : ((normalizado + 0.055) / 1.055) ** 2.4;
+    });
+    const luminancia = 0.2126 * canales[0] + 0.7152 * canales[1] + 0.0722 * canales[2];
+    const textoClaro = 1.05 / (luminancia + 0.05) >= (luminancia + 0.05) / 0.05;
+    const clase = 'work-color-' + hexadecimal.slice(1) + (textoClaro ? '-light' : '-dark');
     if (!coloresInsertados.has(clase)) {
       try {
         if (!hojaColores) {
@@ -54,7 +59,7 @@
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, candidata];
           hojaColores = candidata;
         }
-        hojaColores.insertRule(`.${clase}{background-color:${hexadecimal};color:${luminancia < 145 ? '#fff' : '#111'}}`, coloresInsertados.size);
+        hojaColores.insertRule(`.${clase}{background-color:${hexadecimal};color:${textoClaro ? '#fff' : '#000'}}`, coloresInsertados.size);
         coloresInsertados.add(clase);
         avisoColores = false;
       } catch (error) {
@@ -308,6 +313,7 @@
         </details>
       </div>
       <h4>${_boton(tarjeta.titulo, 'tarjeta', tarjeta.id)}</h4>
+      ${etiquetasHTML ? `<div class="work-badges work-card-labels" role="group" aria-label="Etiquetas">${etiquetasHTML}</div>` : ''}
       <div class="work-card-primary">
         <div class="work-badges">
           <span class="work-badge work-badge-priority">${e(prioridadNombre || 'Sin prioridad')}</span>
@@ -322,11 +328,10 @@
           data-id="${e(tarjeta.id)}" aria-label="Seguimiento de ${e(tarjeta.titulo)}: ${tarjeta.seguimiento_pendientes} pendientes">
           ${tarjeta.seguimiento_pendientes} pendientes</button>` : ''}
       </div>
-      ${(tarjeta.inicio || etiquetasHTML || tarjeta.completada || tarjeta.archivada) ? `<details class="work-card-more">
+      ${(tarjeta.inicio || tarjeta.completada || tarjeta.archivada) ? `<details class="work-card-more">
         <summary>Más información</summary>
         <div class="work-card-more-content">
           ${tarjeta.inicio ? `<p class="work-meta">Inicio: ${e(PSA.formatFecha(tarjeta.inicio))}</p>` : ''}
-          ${etiquetasHTML ? `<div class="work-badges">${etiquetasHTML}</div>` : ''}
           ${tarjeta.completada ? '<span class="work-state">Completada</span>' : ''}
           ${tarjeta.archivada ? '<span class="work-state">Archivada</span>' : ''}
         </div>

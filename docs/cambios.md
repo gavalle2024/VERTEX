@@ -11,6 +11,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 - Migración aditiva 4 → 5 para color independiente del encabezado de cada lista, con contraste automático y opción predeterminada.
 - Pruebas y detalles de esquema en [tableros-personalizacion.md](tableros-personalizacion.md). Solo se utilizaron bases sintéticas; pendiente revisión local.
 
+## [Sin publicar] — 2026-12-03
+
+### Etiquetas visibles en tarjetas Kanban
+- Las etiquetas de cada tarjeta se muestran debajo del título, conservando el nombre, color y contraste individual; las etiquetas largas se ajustan en varias líneas.
+- Se retiraron únicamente de «Más información». Las tarjetas sin etiquetas no generan un contenedor vacío. No se modificó persistencia ni el esquema SQLite.
+- Pruebas browser agregadas para tarjetas con cero, una y varias etiquetas, nombres largos, color/tema y acciones conservadas. Resultados detallados en [etiquetas-visibles-kanban.md](etiquetas-visibles-kanban.md).
+
 ## [Sin publicar] — 2026-11-12
 
 ### Seguimiento individual de tarjetas
