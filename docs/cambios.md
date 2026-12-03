@@ -13,6 +13,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 
 ## [Sin publicar] — 2026-12-03
 
+### Navegación compacta del Calendario
+- Los controles de período muestran `<` y `>` con etiquetas accesibles «Periodo anterior» y «Periodo siguiente». Se conservan los botones nativos, sus acciones y estilos responsive.
+- Pruebas browser verifican etiquetas, navegación, teclado y temas; sin cambios en datos ni esquema SQLite.
+
 ### Etiquetas visibles en tarjetas Kanban
 - Las etiquetas de cada tarjeta se muestran debajo del título, conservando el nombre, color y contraste individual; las etiquetas largas se ajustan en varias líneas.
 - Se retiraron únicamente de «Más información». Las tarjetas sin etiquetas no generan un contenedor vacío. No se modificó persistencia ni el esquema SQLite.

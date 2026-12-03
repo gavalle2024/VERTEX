@@ -1882,9 +1882,30 @@ window.probarFase6Seguimiento = async function () {
   'El calendario distingue tareas atrasadas y vencimientos próximos');
 
   const periodoMes = document.querySelector('#calendario-periodo').textContent;
-  document.querySelector('#calendario-anterior').click();
+  const anterior = document.querySelector('#calendario-anterior');
+  const siguiente = document.querySelector('#calendario-siguiente');
+  check(anterior.textContent.trim() === '<' && anterior.getAttribute('aria-label') === 'Periodo anterior' &&
+    anterior.tagName === 'BUTTON' && anterior.type === 'button' && anterior.tabIndex >= 0 &&
+    siguiente.textContent.trim() === '>' && siguiente.getAttribute('aria-label') === 'Periodo siguiente' &&
+    siguiente.tagName === 'BUTTON' && siguiente.type === 'button' && siguiente.tabIndex >= 0,
+  'La navegación del calendario muestra flechas en botones accesibles y enfocables');
+  const temaOriginal = document.documentElement.dataset.theme || 'light';
+  document.documentElement.dataset.theme = 'light';
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const estiloClaro = getComputedStyle(anterior);
+  const fondoClaro = estiloClaro.backgroundColor;
+  const textoClaro = estiloClaro.color;
+  document.documentElement.dataset.theme = 'dark';
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const estiloOscuro = getComputedStyle(anterior);
+  check(estiloOscuro.backgroundColor !== fondoClaro && estiloOscuro.color !== textoClaro,
+    'Las flechas conservan estilos adaptados a los temas claro y oscuro');
+  document.documentElement.dataset.theme = temaOriginal;
+  anterior.focus();
+  check(document.activeElement === anterior, 'La flecha anterior recibe foco de teclado');
+  anterior.click();
   check(document.querySelector('#calendario-periodo').textContent !== periodoMes, 'Navegar al período calendario anterior');
-  document.querySelector('#calendario-siguiente').click();
+  siguiente.click();
   check(document.querySelector('#calendario-periodo').textContent === periodoMes, 'Navegar al período calendario siguiente');
   document.querySelector('#calendario-vista').value = 'semana';
   document.querySelector('#calendario-vista').dispatchEvent(new Event('change', { bubbles: true }));
