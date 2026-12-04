@@ -277,7 +277,7 @@
         const titulo = evento.tarjeta_titulo || tarjeta?.titulo || 'Tarjeta no disponible';
         return `<li class="dashboard-activity-item">
           <div><strong>${escape(titulo)}</strong>
-            <time datetime="${escape(evento.created_at)}">${escape(new Date(evento.created_at).toLocaleString('es-AR'))}</time></div>
+            <time datetime="${escape(evento.created_at)}">${escape(PSA.formatFechaHora(evento.created_at))}</time></div>
           <p>${escape(PSA.Actividad.resumir(evento))}</p>
           <p class="work-meta">${escape(tablero?.nombre || 'Tablero no disponible')}</p>
           ${tarjeta ? `<button type="button" class="btn btn-ghost btn-sm"

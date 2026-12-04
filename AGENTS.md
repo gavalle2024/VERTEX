@@ -42,9 +42,10 @@ VERTEX/
 │   ├── proyectos.js        # CRUD y renderizado de la tabla de proyectos
 │   ├── ficha-informativa.js # Posicionamiento compartido de fichas flotantes
 │   ├── tableros.js         # Kanban, catálogos, búsqueda/filtros y diálogo único
-│   ├── calendario.js       # Vistas mensual/semanal/agenda y fechas locales
+│   ├── calendario.js       # Vistas mensual/semanal/agenda y fechas calendario de Buenos Aires
 │   ├── actividad.js        # Consulta paginada del historial persistido
 │   ├── dashboard.js        # Panel principal, métricas y accesos rápidos
+│   ├── reporte-tablero.js  # Vista previa e impresión del reporte semanal por tablero
 │   └── app.js              # Bootstrap, utilidades globales (PSA.*)
 ├── db/
 │   └── vertex.db           # Base inicial; la app permite otra carpeta
@@ -77,8 +78,11 @@ Todo el código usa el objeto global `window.PSA` para evitar colisiones:
 | `PSA.Calendario` | `js/calendario.js` | Vistas mensual/semanal/agenda y clasificación compartida de vencimientos |
 | `PSA.Actividad` | `js/actividad.js` | `render()`, `mostrarTarjeta(id)`, `mostrarTablero(id)`, resumen de eventos |
 | `PSA.Dashboard` | `js/dashboard.js` | Panel de control e indicadores reales de proyectos, tableros y tarjetas |
+| `PSA.ReporteTablero` | `js/reporte-tablero.js` | Vista previa del reporte semanal por tablero e impresión/Guardar como PDF |
 | `PSA.escapeHtml(s)` | `js/app.js` | Escapa HTML (anti-XSS) |
 | `PSA.formatFecha(f)` | `js/app.js` | `YYYY-MM-DD` → `DD/MM/YYYY` |
+| `PSA.formatFechaHora(v)` | `js/app.js` | Presenta timestamps en `America/Argentina/Buenos_Aires`; conserva fechas puras |
+| `PSA.fechaActualBuenosAires()` | `js/app.js` | Fecha actual `YYYY-MM-DD` según Buenos Aires |
 | `PSA.genId()` | `js/app.js` | Genera IDs únicos |
 | `PSA.toast(msg, tipo)` | `js/app.js` | Notificaciones temporales |
 | `PSA.cambiarTab(viewId, btn)` | `js/app.js` | Navegación entre pestañas |
@@ -146,6 +150,7 @@ El orden en `index.html` es crítico:
 <script src="js/calendario.js"></script> <!-- define PSA.Calendario -->
 <script src="js/actividad.js"></script> <!-- define PSA.Actividad -->
 <script src="js/dashboard.js"></script> <!-- define PSA.Dashboard -->
+<script src="js/reporte-tablero.js"></script> <!-- define PSA.ReporteTablero -->
 <script src="js/app.js"></script>       <!-- inicializa todo -->
 ```
 

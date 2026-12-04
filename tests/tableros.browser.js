@@ -1833,9 +1833,8 @@ window.probarFase6Seguimiento = async function () {
     resultados.push(nombre);
   };
   const fecha = dias => {
-    const valor = new Date();
-    valor.setDate(valor.getDate() + dias);
-    return `${valor.getFullYear()}-${String(valor.getMonth() + 1).padStart(2, '0')}-${String(valor.getDate()).padStart(2, '0')}`;
+    const [anio, mes, dia] = PSA.fechaActualBuenosAires().split('-').map(Number);
+    return new Date(Date.UTC(anio, mes - 1, dia + dias, 12)).toISOString().slice(0, 10);
   };
   await window.prepararPruebaTableros();
   const proyecto = {
@@ -2015,6 +2014,136 @@ window.probarFase6Seguimiento = async function () {
     'El control incremental carga la página siguiente sin cargar todo el historial');
 
   return { resultados };
+};
+
+window.probarReporteSemanalYZonaHoraria = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  await prepararPruebaTableros();
+  document.getElementById('p-nombre').value = 'Proyecto de reporte';
+  document.getElementById('p-responsable').value = 'Responsable sintético';
+  document.getElementById('p-inicio').value = PSA.fechaActualBuenosAires();
+  await PSA.Proyectos.guardarProyecto();
+  const proyecto = PSA.DB.getProyectos()[0];
+  const tablero = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Tablero semanal' });
+  const lista = PSA.Trabajo.getListas(tablero).find(item => !item.archivado);
+  const responsable = await PSA.Trabajo.guardarResponsable({ nombre: 'Oficial de prueba' });
+  const etiqueta = await PSA.Trabajo.guardarEtiqueta({ nombre: 'Etiqueta sintética', color: '#336699' });
+  const tarjeta = await PSA.Trabajo.guardarTarjeta({
+    lista_id: lista.id, titulo: 'Tarjeta <img src=x onerror=alert(1)>',
+    descripcion: 'Descripción de prueba', responsables: [responsable], etiquetas: [etiqueta]
+  });
+  const sinActividad = await PSA.Trabajo.guardarTarjeta({ lista_id: lista.id, titulo: 'Tarjeta sin actividad' });
+  const otroTablero = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Otro tablero' });
+  const otraLista = PSA.Trabajo.getListas(otroTablero).find(item => !item.archivado);
+  const otraTarjeta = await PSA.Trabajo.guardarTarjeta({
+    lista_id: otraLista.id, titulo: 'NO INCLUIR TABLERO'
+  });
+  await PSA.Trabajo.guardarSeguimiento({
+    tarjeta_id: tarjeta, fecha: PSA.fechaActualBuenosAires(), tipo: 'Novedad',
+    descripcion: 'Seguimiento sintético relevante', estado: 'En curso', vencimiento: ''
+  });
+  const hoy = new Date(`${PSA.fechaActualBuenosAires()}T12:00:00Z`);
+  const desplazamiento = (hoy.getUTCDay() + 6) % 7;
+  const lunes = new Date(hoy);
+  lunes.setUTCDate(lunes.getUTCDate() - desplazamiento);
+  const desde = lunes.toISOString().slice(0, 10);
+  const domingo = new Date(lunes);
+  domingo.setUTCDate(domingo.getUTCDate() + 6);
+  const hasta = domingo.toISOString().slice(0, 10);
+
+  await PSA.DB.transaccion(tx => {
+    tx.run('DELETE FROM actividad WHERE tarjeta_id=?', [sinActividad]);
+    tx.run(`INSERT INTO actividad
+      (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
+      VALUES (?,?,?,?,?,?,?,?)`,
+    [proyecto.id, tablero, tarjeta, 'Tarjeta sintética', 'nota_limite',
+      'MARCA_LIMITE_EXCLUIDA', 'Prueba', `${desde}T02:59:59.000Z`]);
+    tx.run(`INSERT INTO actividad
+      (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
+      VALUES (?,?,?,?,?,?,?,?)`,
+    [proyecto.id, tablero, tarjeta, 'Tarjeta sintética', 'nota_limite',
+      'MARCA_LIMITE_INCLUIDA', 'Prueba', `${desde}T03:00:00.000Z`]);
+    for (let indice = 0; indice < 205; indice++) {
+      tx.run(`INSERT INTO actividad
+        (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
+        VALUES (?,?,?,?,?,?,?,?)`,
+      [proyecto.id, tablero, tarjeta, 'Tarjeta sintética', 'nota_paginacion',
+        `MARCA_PAGINACION_${String(indice).padStart(3, '0')}`, 'Prueba', `${desde}T05:00:00.000Z`]);
+    }
+    tx.run(`INSERT INTO actividad
+      (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
+      VALUES (?,?,?,?,?,?,?,?)`,
+    [proyecto.id, otroTablero, otraTarjeta, 'NO INCLUIR TABLERO', 'nota_otro_tablero',
+      'MARCA_OTRO_TABLERO', 'Prueba', `${desde}T06:00:00.000Z`]);
+  });
+
+  check(PSA.formatFechaHora('2026-03-02T03:00:00.000Z').includes('02/03/2026') &&
+    PSA.formatFechaHora('2026-03-02T03:00:00.000Z').includes('00:00'),
+  'Los timestamps UTC se representan en hora de Buenos Aires');
+  check(PSA.formatFechaHora('2026-03-02T12:00:00.000Z').includes('09:00') &&
+    PSA.formatFechaHora('2026-03-02T15:00:00.000Z').includes('12:00') &&
+    PSA.formatFechaHora('2026-03-02T00:00:00.000Z').includes('01/03/2026') &&
+    PSA.formatFechaHora('2026-03-02T00:00:00.000Z').includes('21:00'),
+  'Los casos UTC 12:00, 15:00 y 00:00 se convierten a hora civil de Buenos Aires');
+  check(PSA.formatFechaHora('2026-03-02 12:34:00').includes('02/03/2026') &&
+    PSA.formatFechaHora('2026-03-02 12:34:00').includes('12:34') &&
+    PSA.formatFechaHora('2026-03-02') === '02/03/2026',
+  'Los timestamps históricos sin zona se interpretan como hora civil BA y las fechas puras no se desplazan');
+  check(PSA.fechaEnBuenosAires('2026-03-02T02:59:59.000Z') === '2026-03-01' &&
+    PSA.fechaEnBuenosAires('2026-03-02T03:00:00.000Z') === '2026-03-02',
+  'La fecha de eventos se determina por Buenos Aires incluso en el cruce de medianoche');
+
+  PSA.Tableros.abrirProyecto(proyecto.id);
+  document.querySelector(`[data-accion="abrir"][data-id="${CSS.escape(tablero)}"]`).click();
+  document.querySelector('[data-accion="reporte-semanal"]').click();
+  document.getElementById('reporte-desde').value = desde;
+  document.getElementById('reporte-hasta').value = hasta;
+  document.getElementById('reporte-vista-previa').click();
+  const documento = document.getElementById('reporte-documento');
+  check(!documento.hidden && documento.textContent.includes('MARCA_PAGINACION_000') &&
+    documento.textContent.includes('MARCA_PAGINACION_204') &&
+    documento.textContent.includes('MARCA_LIMITE_INCLUIDA') &&
+    documento.textContent.indexOf('MARCA_LIMITE_INCLUIDA') < documento.textContent.indexOf('MARCA_PAGINACION_000') &&
+    !documento.textContent.includes('MARCA_LIMITE_EXCLUIDA') &&
+    !documento.textContent.includes('MARCA_OTRO_TABLERO'),
+  'Vista previa pagina el historial, aplica días BA y excluye eventos de fuera de rango y otro tablero');
+  check(documento.textContent.includes('Oficial de prueba') &&
+    documento.textContent.includes('Etiqueta sintética') &&
+    documento.textContent.includes('Seguimiento sintético relevante') &&
+    documento.textContent.includes('Distribución actual por etapa'),
+  'El reporte incluye datos relacionados de tarjeta, seguimiento y distribución actual');
+  check(!documento.querySelector('img, script') && documento.textContent.includes('<img src=x onerror=alert(1)>'),
+    'Los datos de usuario se representan escapados en el documento');
+  check(document.getElementById('reporte-documento-impresion').hidden &&
+    document.getElementById('reporte-documento-impresion').textContent === documento.textContent,
+  'El documento de impresión coincide con la vista previa y permanece oculto en pantalla');
+  check(!documento.textContent.includes('Tarjeta sin actividad'),
+    'La lista opcional de tarjetas sin actividad queda excluida por defecto');
+  document.getElementById('reporte-sin-actividad').checked = true;
+  document.getElementById('reporte-sin-actividad').dispatchEvent(new Event('input', { bubbles: true }));
+  document.getElementById('reporte-vista-previa').click();
+  check(document.getElementById('reporte-documento').textContent.includes('Tarjeta sin actividad'),
+    'La sección de tarjetas sin actividad se incorpora solo cuando se solicita');
+
+  const printOriginal = window.print;
+  let impresiones = 0;
+  window.print = () => { impresiones++; };
+  try {
+    document.getElementById('reporte-pdf').click();
+    check(impresiones === 1 && document.body.classList.contains('printing-report') &&
+      document.title.includes(desde) && document.title.includes(hasta),
+    'La acción de PDF usa el diálogo nativo de impresión con nombre de archivo asociado al período');
+    window.dispatchEvent(new Event('afterprint'));
+    check(!document.body.classList.contains('printing-report'), 'La presentación vuelve al estado normal tras la impresión');
+  } finally {
+    window.print = printOriginal;
+    document.getElementById('reporte-dialog').close();
+  }
+  return { resultados, tableroId: tablero, rango: { desde, hasta } };
 };
 
 window.probarColoresCSSOM = async function () {

@@ -87,7 +87,7 @@
       const categoria = _categoria(evento.tipo);
       return `<li class="activity-item activity-${categoria.clase}">
         <div class="activity-heading"><strong>${escape(titulo)}</strong>
-          <time datetime="${escape(evento.created_at)}">${escape(new Date(evento.created_at).toLocaleString('es-AR'))}</time></div>
+          <time datetime="${escape(evento.created_at)}">${escape(PSA.formatFechaHora(evento.created_at))}</time></div>
         <span class="activity-type">${categoria.texto}</span>
         <p>${escape(_textoEvento(evento))}</p>
         <p class="work-meta">${escape(evento.actor || 'Actividad local')}${

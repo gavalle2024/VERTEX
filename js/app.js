@@ -69,6 +69,57 @@ PSA.formatFecha = function (f) {
   return `${d}/${m}/${y}`;
 };
 
+const ZONA_HORARIA_PSA = 'America/Argentina/Buenos_Aires';
+const FORMATO_FECHA_HORA_PSA = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: ZONA_HORARIA_PSA
+});
+const FORMATO_FECHA_HORA_LOCAL_PSA = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC'
+});
+const FORMATO_PARTES_FECHA_PSA = new Intl.DateTimeFormat('en', {
+  timeZone: ZONA_HORARIA_PSA, year: 'numeric', month: '2-digit', day: '2-digit'
+});
+
+PSA.formatFechaHora = function (valor) {
+  if (valor instanceof Date) {
+    return Number.isNaN(valor.getTime()) ? '' : FORMATO_FECHA_HORA_PSA.format(valor);
+  }
+  if (typeof valor !== 'string' || !valor) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) return PSA.formatFecha(valor);
+
+  const local = valor.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?$/);
+  if (local) {
+    const [, anio, mes, dia, hora, minuto, segundo = '0', milisegundo = '0'] = local;
+    const fecha = new Date(Date.UTC(Number(anio), Number(mes) - 1, Number(dia),
+      Number(hora), Number(minuto), Number(segundo), Number(milisegundo.padEnd(3, '0'))));
+    return FORMATO_FECHA_HORA_LOCAL_PSA.format(fecha);
+  }
+
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime()) ? valor : FORMATO_FECHA_HORA_PSA.format(fecha);
+};
+
+PSA.fechaActualBuenosAires = function () {
+  return PSA.fechaEnBuenosAires(new Date());
+};
+
+PSA.fechaEnBuenosAires = function (valor) {
+  if (typeof valor === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor;
+    const local = valor.match(/^(\d{4})-(\d{2})-(\d{2})[ T]/);
+    if (local && !/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(valor)) {
+      return `${local[1]}-${local[2]}-${local[3]}`;
+    }
+  }
+  const fecha = valor instanceof Date ? valor : new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return '';
+  const partes = FORMATO_PARTES_FECHA_PSA.formatToParts(fecha);
+  const valores = Object.fromEntries(partes.map(parte => [parte.type, parte.value]));
+  return `${valores.year}-${valores.month}-${valores.day}`;
+};
+
 /** Genera un ID único (alfanumérico corto). */
 PSA.genId = function () {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -338,16 +389,15 @@ PSA.actualizarHistorialBackupsUI = async function () {
     vacio.textContent = registros.length ? 'Todavía no hay operaciones registradas.' : 'Todavía no hay operaciones registradas.';
     registros.forEach(registro => {
       const item = document.createElement('li');
-      const fecha = new Date(registro.fecha);
-      const fechaTexto = Number.isNaN(fecha.getTime()) ? registro.fecha : fecha.toLocaleString();
+      const fechaTexto = PSA.formatFechaHora(registro.fecha);
       item.textContent = [fechaTexto, registro.tipo, registro.archivo || 'sin archivo', registro.resultado,
         registro.tamano === null ? '' : registro.tamano + ' bytes', registro.mensaje].filter(Boolean).join(' · ');
       lista.appendChild(item);
     });
     if (estado) {
       estado.textContent = registros.length
-        ? 'Historial actualizado: ' + registros.length + ' operación(es). Última consulta: ' + new Date().toLocaleTimeString() + '.'
-        : 'Historial consultado: todavía no hay operaciones registradas. Última consulta: ' + new Date().toLocaleTimeString() + '.';
+        ? 'Historial actualizado: ' + registros.length + ' operación(es). Última consulta: ' + PSA.formatFechaHora(new Date()) + '.'
+        : 'Historial consultado: todavía no hay operaciones registradas. Última consulta: ' + PSA.formatFechaHora(new Date()) + '.';
     }
     return registros.length;
   } catch (error) {

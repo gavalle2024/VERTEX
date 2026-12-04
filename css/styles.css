@@ -16,6 +16,16 @@
   --green:   #2c6e49;
   --amber:   #b8860b;
   --red:     #a53232;
+  --report-ink: #202633;
+  --report-heading: #152b4c;
+  --report-muted: #45546a;
+  --report-border: #cbd2dc;
+  --report-paper: #ffffff;
+  --report-soft: #f7f8fa;
+  --report-soft-strong: #edf1f6;
+  --report-line: #e0e4ea;
+  --report-card-accent: #355a86;
+  --report-accent: #c9a227;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -1074,6 +1084,72 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
   .catalog-admin { grid-template-columns: 1fr; }
 }
 
+/* ── REPORTE SEMANAL DE TABLERO ── */
+.report-dialog {
+  width: min(1050px, 96vw);
+  max-width: none;
+  max-height: 94vh;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface);
+}
+.report-dialog::backdrop { background: var(--navy); opacity: .7; }
+.report-dialog-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.report-dialog-heading h2 { margin: 0; color: var(--navy); }
+.report-dialog-heading p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+.report-dialog .report-form { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+.report-dialog .report-form label { min-width: 0; }
+.report-dialog .report-form .check-label { grid-column: 1 / -1; }
+.report-preview { max-height: 54vh; overflow: auto; margin-top: 18px; border: 1px solid var(--border); background: var(--bg); }
+.report-document { max-width: 820px; margin: 0 auto; padding: 34px 40px; color: var(--report-ink); background: var(--report-paper); font-size: 12px; line-height: 1.45; }
+.report-document[hidden] { display: none; }
+.report-document h1, .report-document h2, .report-document h3, .report-document h4, .report-document h5 {
+  color: var(--report-heading); line-height: 1.25;
+}
+.report-document h1 { margin: 5px 0 8px; font-size: 24px; }
+.report-document h2 { margin: 20px 0 9px; padding-bottom: 5px; border-bottom: 1px solid var(--report-accent); font-size: 16px; }
+.report-document h3 { margin: 16px 0 8px; font-size: 14px; }
+.report-document h4 { margin: 0 0 5px; font-size: 13px; }
+.report-document h5 { margin: 12px 0 5px; font-size: 11px; }
+.report-document p { margin: 4px 0; }
+.report-header { display: block; padding: 0 0 12px; border-bottom: 2px solid var(--report-accent); color: var(--report-ink); background: transparent; }
+.report-header .report-brand { color: var(--report-muted); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.report-header .report-subtitle { color: var(--report-muted); font-size: 15px; font-weight: 700; }
+.report-section { margin-top: 18px; }
+.report-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.report-metrics div { min-width: 0; padding: 9px; border: 1px solid var(--report-border); border-radius: 5px; background: var(--report-soft); }
+.report-metrics dt { color: var(--report-muted); font-size: 10px; }
+.report-metrics dd { margin: 4px 0 0; color: var(--report-heading); font-size: 19px; font-weight: 700; }
+.report-table { width: 100%; border-collapse: collapse; }
+.report-table th, .report-table td { padding: 6px 8px; border: 1px solid var(--report-border); text-align: left; }
+.report-table th { color: var(--report-heading); background: var(--report-soft-strong); text-transform: none; letter-spacing: normal; white-space: normal; }
+.report-table thead { background: var(--report-soft-strong); }
+.report-card { margin: 10px 0; padding: 11px; border: 1px solid var(--report-border); border-left: 3px solid var(--report-card-accent); border-radius: 4px; break-inside: avoid-page; }
+.report-card-meta { color: var(--report-muted); font-size: 10px; font-weight: 600; }
+.report-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-events { display: grid; gap: 7px; margin: 5px 0; padding-left: 22px; }
+.report-events li { padding-left: 3px; break-inside: avoid-page; }
+.report-event-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.report-event-heading time { color: var(--report-muted); font-size: 10px; }
+.report-events li p { color: var(--report-muted); font-size: 10px; }
+.report-no-activity { padding: 4px 0; border-bottom: 1px solid var(--report-line); }
+.report-disclaimer { margin-top: 18px !important; color: var(--report-muted); font-size: 10px; }
+.report-footer { margin-top: 20px; padding-top: 7px; border-top: 1px solid var(--report-border); color: var(--report-muted); font-size: 9px; }
+@media (max-width: 650px) {
+  .report-dialog { width: 96vw; padding: 15px; }
+  .report-dialog .report-form { grid-template-columns: 1fr; }
+  .report-dialog .report-form .check-label { grid-column: auto; }
+  .report-preview { max-height: 48vh; }
+  .report-document { padding: 22px 18px; }
+  .report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-table { table-layout: fixed; }
+  .report-table th, .report-table td { padding: 4px 3px; overflow-wrap: anywhere; }
+  .report-table th:first-child { width: 40%; }
+}
+
 /* ── CALENDARIO E HISTORIAL ── */
 .calendar-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .calendar-toolbar label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
@@ -1138,14 +1214,55 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
 }
 
 /* ── IMPRESIÓN ── */
+@page report {
+  size: A4 portrait;
+  margin: 15mm 14mm 17mm;
+  @top-left {
+    content: "VERTEX · Reporte semanal";
+    color: #45546a;
+    font: 8pt 'Segoe UI', Arial, sans-serif;
+  }
+  @top-right {
+    content: "America/Argentina/Buenos_Aires";
+    color: #45546a;
+    font: 8pt 'Segoe UI', Arial, sans-serif;
+  }
+  @bottom-left {
+    content: "Gestión de proyectos · URSA I del Este";
+    color: #45546a;
+    font: 8pt 'Segoe UI', Arial, sans-serif;
+  }
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    color: #45546a;
+    font: 8pt 'Segoe UI', Arial, sans-serif;
+  }
+}
 @media print {
   header .badge, .actions, .filters, .row-actions,
   nav.tabs, .no-print, #db-status, .toast { display: none !important; }
   section.view { display: block !important; }
   body { background: #fff; }
   .card { box-shadow: none; border: 1px solid #ccc; }
-  #trabajo-dialog { display: none; }
+  #trabajo-dialog, #seguimiento-dialog { display: none; }
   .kanban { overflow: visible; flex-wrap: wrap; }
+  body.printing-report > *:not(#reporte-documento-impresion) { display: none !important; }
+  body.printing-report #reporte-dialog { display: none !important; }
+  body.printing-report #reporte-documento-impresion {
+    display: block !important;
+    page: report;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    color: var(--report-ink);
+    background: var(--report-paper);
+  }
+  body.printing-report #reporte-documento-impresion { font-size: 10pt; }
+  body.printing-report .report-document h2,
+  body.printing-report .report-document h3 { break-after: avoid-page; }
+  body.printing-report .report-table thead { display: table-header-group; }
+  body.printing-report .report-table tr { break-inside: avoid-page; }
+  body.printing-report .report-footer { display: none; }
 }
 
 /* ── ADMINISTRACIÓN DE DATOS ── */

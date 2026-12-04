@@ -403,6 +403,7 @@
               <p id="tablero-filtros-estado" class="work-meta"></p>
               <div class="actions no-print">
                 <button class="btn btn-ghost" data-accion="editar-tablero-actual">Editar tablero</button>
+                <button class="btn btn-ghost" data-accion="reporte-semanal">Reporte semanal / PDF</button>
                 <button class="btn btn-primary" data-accion="nueva-lista">Crear lista</button>
                 <label class="check-label"><input id="tablero-ver-archivados" type="checkbox"> Incluir listas y tarjetas archivadas</label>
               </div>
@@ -484,7 +485,7 @@
   <section id="v-calendario" class="view" role="tabpanel" aria-labelledby="tab-calendario" tabindex="0">
     <div class="card">
       <h2>Calendario de tareas</h2>
-      <p class="work-meta">Se muestran las fechas de inicio y vencimiento. Las fechas son locales y no se convierten a UTC.
+      <p class="work-meta">Se muestran las fechas de inicio y vencimiento según el calendario de Buenos Aires; son días calendario y no se convierten a UTC.
         Un vencimiento dentro de hoy o los próximos seis días se indica como próximo.</p>
       <div class="calendar-toolbar no-print">
         <label>Vista<select id="calendario-vista">
@@ -633,6 +634,36 @@
   </section>
 </dialog>
 
+<dialog id="reporte-dialog" class="report-dialog" aria-labelledby="reporte-titulo" aria-describedby="reporte-ayuda">
+  <div id="reporte-configuracion">
+    <div class="report-dialog-heading">
+      <div><h2 id="reporte-titulo">Reporte semanal de tablero</h2>
+        <p id="reporte-ayuda">Configure un período y revise el informe antes de imprimir o guardarlo como PDF.</p></div>
+      <button type="button" class="seguimiento-icon" id="reporte-cerrar" aria-label="Cerrar reporte" title="Cerrar reporte">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <div class="grid report-form">
+      <label>Tablero<select id="reporte-tablero" required></select></label>
+      <label>Desde<input id="reporte-desde" type="date" required></label>
+      <label>Hasta<input id="reporte-hasta" type="date" required></label>
+      <label class="check-label"><input id="reporte-sin-actividad" type="checkbox">
+        Incluir tarjetas sin actividad registrada</label>
+    </div>
+    <p class="work-meta">La semana actual se calcula de lunes a domingo en America/Argentina/Buenos_Aires.</p>
+    <p id="reporte-error" class="form-error" role="alert"></p>
+    <div class="actions no-print">
+      <button type="button" class="btn btn-ghost" id="reporte-semana-actual">Semana actual</button>
+      <button type="button" class="btn btn-primary" id="reporte-vista-previa">Vista previa</button>
+      <button type="button" class="btn btn-ghost" id="reporte-pdf" disabled>Imprimir / Guardar como PDF</button>
+    </div>
+  </div>
+  <div id="reporte-preview-container" class="report-preview">
+    <article id="reporte-documento" class="report-document" hidden></article>
+  </div>
+</dialog>
+<article id="reporte-documento-impresion" class="report-document" aria-hidden="true" hidden></article>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- ══════════════════════════════════════════
@@ -655,6 +686,7 @@
 <script src="js/actividad.js"></script>
 <script src="js/seguimiento.js"></script>
 <script src="js/dashboard.js"></script>
+<script src="js/reporte-tablero.js"></script>
 <script src="js/app.js"></script>
 
 </body>

@@ -218,9 +218,8 @@
 
   function _sumarDias(fecha, dias) {
     const [anio, mes, dia] = fecha.split('-').map(Number);
-    const resultado = new Date(anio, mes - 1, dia);
-    resultado.setDate(resultado.getDate() + dias);
-    return `${resultado.getFullYear()}-${String(resultado.getMonth() + 1).padStart(2, '0')}-${String(resultado.getDate()).padStart(2, '0')}`;
+    const resultado = new Date(Date.UTC(anio, mes - 1, dia + dias));
+    return `${resultado.getUTCFullYear()}-${String(resultado.getUTCMonth() + 1).padStart(2, '0')}-${String(resultado.getUTCDate()).padStart(2, '0')}`;
   }
 
   function _actualizarOpcionesFiltro(listas) {
@@ -265,8 +264,7 @@
   }
 
   function _hoy() {
-    const fecha = new Date();
-    return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+    return PSA.fechaActualBuenosAires();
   }
 
   function _tarjetaHTML(tarjeta, bloqueada) {
@@ -353,8 +351,8 @@
     const bloqueado = _bloqueado(tablero);
     $('tablero-proyecto').textContent = 'Proyecto: ' + (proyecto ? proyecto.nombre : 'No disponible');
     $('tablero-titulo').textContent = tablero.nombre;
-    $('tablero-fechas').textContent = 'Creado: ' + new Date(tablero.created_at).toLocaleString('es-AR') +
-      ' · Modificado: ' + new Date(tablero.updated_at).toLocaleString('es-AR');
+    $('tablero-fechas').textContent = 'Creado: ' + PSA.formatFechaHora(tablero.created_at) +
+      ' · Modificado: ' + PSA.formatFechaHora(tablero.updated_at);
     $('tablero-aviso').textContent = bloqueado
       ? 'Este tablero o su proyecto está archivado. Puede consultar sus datos; restaure el contenedor para modificarlo.'
       : 'El orden de listas y el movimiento de tarjetas son acciones distintas. Puede mover tarjetas individuales o seleccionar varias.';
@@ -1187,6 +1185,7 @@
       } else if (accion === 'nuevo-tablero') editar('tablero');
       else if (accion === 'tablero') editar('tablero', id);
       else if (accion === 'editar-tablero-actual') editar('tablero', tableroId);
+      else if (accion === 'reporte-semanal') PSA.ReporteTablero.abrir(tableroId);
       else if (accion === 'nuevo-responsable') editar('responsable');
       else if (accion === 'responsable') editar('responsable', id);
       else if (accion === 'nueva-etiqueta') editar('etiqueta');

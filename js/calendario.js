@@ -4,7 +4,7 @@
   const PSA = window.PSA;
   const $ = id => document.getElementById(id);
   const escape = value => PSA.escapeHtml(value);
-  let referencia = new Date();
+  let referencia = null;
   let vista = 'mes';
   let origenFicha = null;
 
@@ -14,7 +14,15 @@
 
   function _desdeClave(clave) {
     const [anio, mes, dia] = clave.split('-').map(Number);
-    return new Date(anio, mes - 1, dia);
+    return new Date(anio, mes - 1, dia, 12);
+  }
+
+  function _fechaUTC(fecha) {
+    return new Date(Date.UTC(fecha.getFullYear(), fecha.getMonth(), fecha.getDate(), 12));
+  }
+
+  function _formatearFechaCalendario(fecha, opciones) {
+    return new Intl.DateTimeFormat('es-AR', { ...opciones, timeZone: 'UTC' }).format(_fechaUTC(fecha));
   }
 
   function _sumar(fecha, dias) {
@@ -24,8 +32,7 @@
   }
 
   function _hoy() {
-    const fecha = new Date();
-    return _clave(fecha);
+    return PSA.fechaActualBuenosAires();
   }
 
   function _tarjetas() {
@@ -143,9 +150,9 @@
     const hoy = clave === _hoy();
     const visibles = eventos.slice(0, 3).map(_tarjetaEvento).join('');
     const restantes = eventos.slice(3);
-    const nombreDia = new Intl.DateTimeFormat('es-AR', {
+    const nombreDia = _formatearFechaCalendario(fecha, {
       weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-    }).format(fecha);
+    });
     return `<div class="calendar-day${mesActual ? '' : ' calendar-day-outside'}${hoy ? ' calendar-day-today' : ''}"
       role="group" aria-label="${escape(nombreDia)}${hoy ? ', hoy' : ''}, ${eventos.length} tareas">
       <h4><time datetime="${clave}">${fecha.getDate()}</time>${hoy ? '<span class="calendar-today-label">Hoy</span>' : ''}</h4>
@@ -163,7 +170,7 @@
   }
 
   function _periodoMes() {
-    return new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(referencia);
+    return _formatearFechaCalendario(referencia, { month: 'long', year: 'numeric' });
   }
 
   function _renderMes(porFecha) {
@@ -182,9 +189,9 @@
     const dias = _diasSemana(referencia);
     $('calendario-periodo').textContent = PSA.formatFecha(_clave(dias[0])) + ' – ' + PSA.formatFecha(_clave(dias[6]));
     $('calendario-contenido').innerHTML = `<div class="calendar-grid calendar-week" role="group" aria-label="Calendario semanal">
-      ${dias.map(fecha => `<div class="calendar-weekday">${escape(new Intl.DateTimeFormat('es-AR', {
+      ${dias.map(fecha => `<div class="calendar-weekday">${escape(_formatearFechaCalendario(fecha, {
         weekday: 'long', day: 'numeric', month: 'short'
-      }).format(fecha))}</div>`).join('')}
+      }))}</div>`).join('')}
       ${dias.map(fecha => _celda(fecha, true, porFecha)).join('')}
     </div>`;
   }
@@ -197,9 +204,9 @@
     $('calendario-periodo').textContent = _periodoMes();
     $('calendario-contenido').innerHTML = fechas.length
       ? `<ol class="calendar-agenda">${fechas.map(clave => `<li>
-          <h4><time datetime="${clave}">${escape(new Intl.DateTimeFormat('es-AR', {
+          <h4><time datetime="${clave}">${escape(_formatearFechaCalendario(_desdeClave(clave), {
             weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-          }).format(_desdeClave(clave)))}</time></h4>
+          }))}</time></h4>
             <div class="calendar-agenda-events">${_eventosPorFecha(porFecha, clave).map(_tarjetaEvento).join('')}</div>
         </li>`).join('')}</ol>`
       : '<p class="empty">No hay tareas fechadas en este período.</p>';
@@ -207,6 +214,7 @@
 
   function render() {
     if (!$('calendario-contenido')) return;
+    if (!referencia) referencia = _desdeClave(_hoy());
     const fichaId = origenFicha?.dataset.cardId;
     vista = $('calendario-vista').value || vista;
     const tarjetas = _tarjetas();
@@ -232,7 +240,7 @@
 
   function reiniciar() {
     _cerrarFicha();
-    referencia = new Date();
+    referencia = _desdeClave(_hoy());
     vista = 'mes';
     $('calendario-vista').value = vista;
   }
@@ -245,7 +253,7 @@
     $('calendario-anterior').addEventListener('click', () => _moverPeriodo(-1));
     $('calendario-siguiente').addEventListener('click', () => _moverPeriodo(1));
     $('calendario-hoy').addEventListener('click', () => {
-      referencia = new Date();
+      referencia = _desdeClave(_hoy());
       render();
     });
     $('calendario-contenido').addEventListener('click', event => {

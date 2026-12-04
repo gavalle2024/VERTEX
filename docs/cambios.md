@@ -4,12 +4,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 
 ---
 
-## [Sin publicar] — 2026-11-20
+## [Sin publicar] — 2026-12-04
 
-### Presentación y colores de tableros
-- Catálogo con acciones junto al nombre y ficha informativa de descripción; detalle sin descripción y tarjetas sin cambios de información adicional.
-- Migración aditiva 4 → 5 para color independiente del encabezado de cada lista, con contraste automático y opción predeterminada.
-- Pruebas y detalles de esquema en [tableros-personalizacion.md](tableros-personalizacion.md). Solo se utilizaron bases sintéticas; pendiente revisión local.
+### Reporte semanal de tablero y horario de Buenos Aires
+- En el detalle Kanban se agregó configuración por tablero y rango de fechas, semana actual de lunes a domingo, vista previa A4 y salida mediante el diálogo nativo de impresión («Guardar como PDF»). Incluye distribución actual por etapa, métricas, actividad cronológica por tarjeta y una lista opcional de tarjetas sin actividad registrada.
+- El historial se lee por páginas completas, limita los eventos al tablero y filtra días calendario según `America/Argentina/Buenos_Aires`. Los eventos existentes se resumen tal como fueron registrados; no se infieren acciones históricas ausentes. Los datos se escapan antes de insertarse como HTML.
+- Se centralizó el formato de fecha/hora BA para actividad, seguimiento, dashboard, fechas del tablero y administración de datos. Las fechas puras de tarjetas se conservan; timestamps históricos sin zona se interpretan como hora civil BA, supuesto no verificable retrospectivamente.
+- Sin cambios de esquema ni escritura en SQLite. Regresión Node y pruebas Chromium sintéticas; detalles y limitaciones en [reporte-semanal.md](reporte-semanal.md).
 
 ## [Sin publicar] — 2026-12-03
 
@@ -21,6 +22,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 - Las etiquetas de cada tarjeta se muestran debajo del título, conservando el nombre, color y contraste individual; las etiquetas largas se ajustan en varias líneas.
 - Se retiraron únicamente de «Más información». Las tarjetas sin etiquetas no generan un contenedor vacío. No se modificó persistencia ni el esquema SQLite.
 - Pruebas browser agregadas para tarjetas con cero, una y varias etiquetas, nombres largos, color/tema y acciones conservadas. Resultados detallados en [etiquetas-visibles-kanban.md](etiquetas-visibles-kanban.md).
+
+## [Sin publicar] — 2026-11-20
+
+### Presentación y colores de tableros
+- Catálogo con acciones junto al nombre y ficha informativa de descripción; detalle sin descripción y tarjetas sin cambios de información adicional.
+- Migración aditiva 4 → 5 para color independiente del encabezado de cada lista, con contraste automático y opción predeterminada.
+- Pruebas y detalles de esquema en [tableros-personalizacion.md](tableros-personalizacion.md). Solo se utilizaron bases sintéticas; pendiente revisión local.
 
 ## [Sin publicar] — 2026-11-12
 

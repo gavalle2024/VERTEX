@@ -50,7 +50,7 @@
   }
 
   function _fechaHora(valor) {
-    return new Date(valor).toLocaleString('es-AR');
+    return PSA.formatFechaHora(valor);
   }
 
   function _renderRegistros(anexar = false) {
@@ -184,8 +184,7 @@
   function _editar(registro = null) {
     if (_bloqueado() || _soloLectura() || editor) return;
     editor = registro ? { id: registro.id } : { clave_creacion: PSA.genId() };
-    const fecha = new Date();
-    const hoy = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+    const hoy = PSA.fechaActualBuenosAires();
     campo('fecha').value = registro ? registro.fecha : hoy;
     campo('tipo').value = registro ? registro.tipo : '';
     campo('descripcion').value = registro ? registro.descripcion : '';
