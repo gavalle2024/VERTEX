@@ -188,6 +188,7 @@ document.addEventListener('click', event => {
     case 'db-connect-folder': PSA.gestionarConexionDB(true); break;
     case 'migration-confirm': PSA.confirmarMigracion(); break;
     case 'migration-cancel': PSA.cancelarMigracion(); break;
+    case 'project-new': PSA.Proyectos.nuevoProyecto(); break;
     case 'project-save': PSA.Proyectos.guardarProyecto(); break;
     case 'project-clear': PSA.Proyectos.limpiarForm(); break;
     case 'project-filters-clear': PSA.Proyectos.limpiarFiltros(); break;
@@ -459,7 +460,7 @@ function _actualizarEstadoDB({ useSQLite, tieneArchivo, esperaPermiso, ocupado, 
   const carpetaBtn = document.getElementById('connect-folder-btn');
   const detalleEl = document.getElementById('db-detail');
 
-  document.querySelectorAll('#v-proyectos input, #v-proyectos select, #v-proyectos textarea, #v-proyectos button, .header-db button, .connect-box button')
+  document.querySelectorAll('#v-proyectos input, #v-proyectos select, #v-proyectos textarea, #v-proyectos button, #proyecto-dialog input, #proyecto-dialog select, #proyecto-dialog textarea, #proyecto-dialog button, .header-db button, .connect-box button')
     .forEach(el => { el.disabled = !!ocupado; });
   if (detalleEl) {
     detalleEl.textContent = error || (ocupado ? 'Procesando… No cierre esta ventana.' : 'La carpeta se autoriza con el selector del navegador; no se expone la ruta absoluta.');
@@ -552,7 +553,7 @@ function _actualizarEstadoDB({ useSQLite, tieneArchivo, esperaPermiso, ocupado, 
 PSA.gestionarConexionDB = async function (elegirCarpeta = false) {
   if (PSA.DB.ocupado) return;
   const reautorizarActiva = PSA.DB.tieneArchivo && PSA.DB.esperaPermiso && !elegirCarpeta;
-  const formularioModificado = Array.from(document.querySelectorAll('#v-proyectos .grid input, #v-proyectos .grid textarea, #v-proyectos .grid select'))
+  const formularioModificado = Array.from(document.querySelectorAll('#proyecto-dialog .grid input, #proyecto-dialog .grid textarea, #proyecto-dialog .grid select'))
     .some(el => el.tagName === 'SELECT' ? el.selectedIndex !== 0 : el.value !== el.defaultValue);
   if (!reautorizarActiva && (formularioModificado || PSA.Proyectos.editandoId)) {
     if (!confirm('Hay datos sin guardar en el formulario. Si cambia de base, se descartarán. ¿Continuar?')) return;

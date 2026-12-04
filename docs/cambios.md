@@ -6,6 +6,12 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 
 ## [Sin publicar] — 2026-12-04
 
+### Reorganización de la sección Proyectos
+- La vista principal de Proyectos ahora presenta su encabezado, el listado existente y el botón «+ Nuevo proyecto»; se preservan filtros, exportaciones y acciones por proyecto.
+- La ficha existente se reutiliza dentro de un modal para crear y editar. Conserva campos, valores predeterminados y validaciones; Guardar mantiene la persistencia actual y refresca el listado. Cancelar, cerrar y Escape descartan la ficha sin guardar.
+- El modal incorpora desplazamiento interno y diseño adaptable para temas claro/oscuro y pantallas pequeñas. No se modificó la lógica de negocio ni el esquema SQLite.
+- Validación: `node --check` para los dos JavaScript modificados, `node --test tests/db.test.cjs` (110/110) y `git diff --check`; pruebas browser con base sintética (13 comprobaciones de escritorio y 14 a 390 px), incluyendo campos, validaciones, alta/edición, cancelación, temas, Escape y disposición móvil. Se confirmó Escape con teclado en creación y edición. No se utilizó la base productiva.
+
 ### Reporte semanal de tablero y horario de Buenos Aires
 - En el detalle Kanban se agregó configuración por tablero y rango de fechas, semana actual de lunes a domingo, vista previa A4 y salida mediante el diálogo nativo de impresión («Guardar como PDF»). Incluye distribución actual por etapa, métricas, actividad cronológica por tarjeta y una lista opcional de tarjetas sin actividad registrada.
 - El historial se lee por páginas completas, limita los eventos al tablero y filtra días calendario según `America/Argentina/Buenos_Aires`. Los eventos existentes se resumen tal como fueron registrados; no se infieren acciones históricas ausentes. Los datos se escapan antes de insertarse como HTML.

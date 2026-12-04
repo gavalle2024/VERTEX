@@ -176,106 +176,9 @@
        PROYECTOS
        ══════════════════════════════════════ -->
   <section id="v-proyectos" class="view" role="tabpanel" aria-labelledby="tab-proyectos" tabindex="0">
-
-    <!-- Formulario -->
-    <div class="card">
-      <h2>Nuevo proyecto</h2>
-
-      <!-- Indicador de edición activa -->
-      <div id="edit-indicator" class="edit-indicator" role="alert">
-        ✏ Modo edición activo — modifique los campos y presione «Guardar proyecto».
-        Presione <kbd>Esc</kbd> para cancelar.
-      </div>
-
-      <div class="grid">
-        <label>
-          Nombre del proyecto
-          <input type="text" id="p-nombre" maxlength="200"
-                 placeholder="Ej: Sistema de evaluación de desempeño"
-                 autocomplete="off">
-        </label>
-        <label>
-          Responsable
-          <input type="text" id="p-responsable" maxlength="120"
-                 placeholder="Ej: Com. My. Diego …"
-                 autocomplete="off">
-        </label>
-        <label>
-          División / Área
-          <input type="text" id="p-division" maxlength="100"
-                 placeholder="Ej: URSA I del Este">
-        </label>
-
-        <label>
-          Fecha de inicio
-          <input type="date" id="p-inicio">
-        </label>
-        <label>
-          Fecha objetivo (meta)
-          <input type="date" id="p-meta">
-        </label>
-        <label>
-          Fecha de finalización real
-          <input type="date" id="p-fin">
-        </label>
-
-        <label>
-          Estado
-          <select id="p-estado">
-            <option>En curso</option>
-            <option>Completado</option>
-            <option>Demorado</option>
-            <option>Suspendido</option>
-          </select>
-        </label>
-        <label>
-          % de avance
-          <input type="number" id="p-avance" min="0" max="100" step="5" value="0">
-        </label>
-        <label>
-          Nivel de implementación
-          <select id="p-implementacion">
-            <option>No iniciado</option>
-            <option>Piloto / Prueba</option>
-            <option>Implementación parcial</option>
-            <option>Implementación completa</option>
-            <option>En producción / uso regular</option>
-            <option>Discontinuado</option>
-          </select>
-        </label>
-
-        <label>
-          Cumplimiento
-          <select id="p-cumplimiento">
-            <option>En curso (pendiente de evaluar)</option>
-            <option>Cumplido en término</option>
-            <option>Cumplido con demora</option>
-            <option>Parcialmente cumplido</option>
-            <option>No cumplido</option>
-          </select>
-        </label>
-
-        <label class="full">
-          Objetivo / meta medible
-          <textarea id="p-objetivo" rows="2"
-                    placeholder="Ej: Reducir tiempo de cola de PIR en un 20% antes de fin de año."></textarea>
-        </label>
-        <label class="full">
-          Resultado obtenido
-          <textarea id="p-resultado" rows="2"
-                    placeholder="Indicadores reales alcanzados, con cifras si es posible."></textarea>
-        </label>
-        <label class="full">
-          Observaciones
-          <textarea id="p-observaciones" rows="2"
-                    placeholder="Opcional — contexto adicional o impedimentos."></textarea>
-        </label>
-      </div>
-
-      <div class="actions">
-        <button class="btn btn-primary" type="button" data-action="project-save">Guardar proyecto</button>
-        <button class="btn btn-ghost" type="button" data-action="project-clear">Limpiar / Cancelar</button>
-      </div>
+    <div class="project-view-heading">
+      <h2 id="proyectos-titulo">Proyectos</h2>
+      <button class="btn btn-primary" type="button" data-action="project-new">+ Nuevo proyecto</button>
     </div>
 
     <!-- Listado -->
@@ -349,6 +252,106 @@
     </div>
 
   </section>
+
+  <dialog id="proyecto-dialog" class="project-dialog" aria-labelledby="project-dialog-title">
+    <div class="card project-dialog-card">
+      <div class="project-dialog-heading">
+        <h2 id="project-dialog-title">Nuevo proyecto</h2>
+        <button type="button" class="seguimiento-icon" data-action="project-clear"
+                aria-label="Cerrar ficha de proyecto" title="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+      <div id="edit-indicator" class="edit-indicator" role="alert">
+        ✏ Modo edición activo — modifique los campos y presione «Guardar proyecto».
+        Presione <kbd>Esc</kbd> para cancelar.
+      </div>
+      <div class="grid">
+        <label>
+          Nombre del proyecto
+          <input type="text" id="p-nombre" maxlength="200"
+                 placeholder="Ej: Sistema de evaluación de desempeño"
+                 autocomplete="off">
+        </label>
+        <label>
+          Responsable
+          <input type="text" id="p-responsable" maxlength="120"
+                 placeholder="Ej: Com. My. Diego …"
+                 autocomplete="off">
+        </label>
+        <label>
+          División / Área
+          <input type="text" id="p-division" maxlength="100"
+                 placeholder="Ej: URSA I del Este">
+        </label>
+        <label>
+          Fecha de inicio
+          <input type="date" id="p-inicio">
+        </label>
+        <label>
+          Fecha objetivo (meta)
+          <input type="date" id="p-meta">
+        </label>
+        <label>
+          Fecha de finalización real
+          <input type="date" id="p-fin">
+        </label>
+        <label>
+          Estado
+          <select id="p-estado">
+            <option>En curso</option>
+            <option>Completado</option>
+            <option>Demorado</option>
+            <option>Suspendido</option>
+          </select>
+        </label>
+        <label>
+          % de avance
+          <input type="number" id="p-avance" min="0" max="100" step="5" value="0">
+        </label>
+        <label>
+          Nivel de implementación
+          <select id="p-implementacion">
+            <option>No iniciado</option>
+            <option>Piloto / Prueba</option>
+            <option>Implementación parcial</option>
+            <option>Implementación completa</option>
+            <option>En producción / uso regular</option>
+            <option>Discontinuado</option>
+          </select>
+        </label>
+        <label>
+          Cumplimiento
+          <select id="p-cumplimiento">
+            <option>En curso (pendiente de evaluar)</option>
+            <option>Cumplido en término</option>
+            <option>Cumplido con demora</option>
+            <option>Parcialmente cumplido</option>
+            <option>No cumplido</option>
+          </select>
+        </label>
+        <label class="full">
+          Objetivo / meta medible
+          <textarea id="p-objetivo" rows="2"
+                    placeholder="Ej: Reducir tiempo de cola de PIR en un 20% antes de fin de año."></textarea>
+        </label>
+        <label class="full">
+          Resultado obtenido
+          <textarea id="p-resultado" rows="2"
+                    placeholder="Indicadores reales alcanzados, con cifras si es posible."></textarea>
+        </label>
+        <label class="full">
+          Observaciones
+          <textarea id="p-observaciones" rows="2"
+                    placeholder="Opcional — contexto adicional o impedimentos."></textarea>
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" data-action="project-save">Guardar proyecto</button>
+        <button class="btn btn-ghost" type="button" data-action="project-clear">Cancelar</button>
+      </div>
+    </div>
+  </dialog>
 
   <section id="v-tableros" class="view" role="tabpanel" aria-labelledby="tab-tableros" tabindex="0">
     <section class="board-accordion-item is-open" data-board-accordion-item="tableros">

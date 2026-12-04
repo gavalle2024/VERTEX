@@ -80,6 +80,21 @@
     _setVal('p-avance', '0');
     editandoId = null;
     _actualizarIndicadorEdicion();
+    const dialogo = document.getElementById('proyecto-dialog');
+    if (dialogo.open) dialogo.close();
+  }
+
+  function _abrirFormulario(titulo) {
+    const dialogo = document.getElementById('proyecto-dialog');
+    document.getElementById('project-dialog-title').textContent = titulo;
+    if (!dialogo.open) dialogo.showModal();
+    document.getElementById('p-nombre').focus();
+  }
+
+  /** Abre la ficha vacía para crear un proyecto. */
+  function nuevoProyecto() {
+    limpiarForm();
+    _abrirFormulario('Nuevo proyecto');
   }
 
   /** Muestra/oculta el banner que indica que se está editando. */
@@ -138,10 +153,9 @@
     editandoId = id;
     _actualizarIndicadorEdicion();
 
-    // Cambiar a la pestaña de proyectos y hacer scroll al form
+    // Mostrar el proyecto en edición dentro de la misma ficha reutilizada.
     PSA.cambiarTab('v-proyectos', 'v-proyectos');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    document.getElementById('p-nombre').focus();
+    _abrirFormulario('Editar proyecto');
     PSA.toast('Modo edición activo. Presione Esc para cancelar.');
   }
 
@@ -297,6 +311,7 @@
   /* ── Exponer API ── */
   window.PSA = window.PSA || {};
   window.PSA.Proyectos = {
+    nuevoProyecto,
     limpiarForm,
     guardarProyecto,
     editarProyecto,
@@ -307,5 +322,19 @@
     exportarDB,
     get editandoId() { return editandoId; }
   };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const dialogo = document.getElementById('proyecto-dialog');
+    dialogo.addEventListener('cancel', event => {
+      event.preventDefault();
+      if (!PSA.DB.ocupado) limpiarForm();
+    });
+    dialogo.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !editandoId && !PSA.DB.ocupado) {
+        event.preventDefault();
+        limpiarForm();
+      }
+    });
+  });
 
 })();

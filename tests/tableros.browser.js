@@ -82,6 +82,116 @@ window.prepararPruebaTableros = async function (datos = []) {
   if (!PSA.DB.tieneArchivo) throw new Error('No se conectó la base de prueba.');
 };
 
+window.probarModalProyectos = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  await prepararPruebaTableros();
+  PSA.cambiarTab('v-proyectos', 'v-proyectos');
+
+  const vista = document.getElementById('v-proyectos');
+  const dialogo = document.getElementById('proyecto-dialog');
+  const botonNuevo = vista.querySelector('[data-action="project-new"]');
+  const nombre = document.getElementById('p-nombre');
+  const responsable = document.getElementById('p-responsable');
+  const inicio = document.getElementById('p-inicio');
+  const guardar = dialogo.querySelector('[data-action="project-save"]');
+  const cancelar = dialogo.querySelector('[data-action="project-clear"]');
+  const esperar = () => new Promise(resolve => setTimeout(resolve, 50));
+  const idsCampos = [
+    'p-nombre', 'p-responsable', 'p-division', 'p-inicio', 'p-meta', 'p-fin',
+    'p-estado', 'p-avance', 'p-implementacion', 'p-cumplimiento', 'p-objetivo',
+    'p-resultado', 'p-observaciones'
+  ];
+
+  check(vista.querySelectorAll('.card').length === 1 && !vista.querySelector('#p-nombre') &&
+    !!botonNuevo && botonNuevo.textContent.trim() === '+ Nuevo proyecto' && !dialogo.open,
+  'La vista Proyectos muestra el listado y el botón, no la ficha de creación');
+  check(idsCampos.every(id => dialogo.querySelector('#' + id)) &&
+    dialogo.querySelectorAll('.grid input, .grid select, .grid textarea').length === idsCampos.length,
+  'El modal reutiliza los trece campos actuales de la ficha');
+
+  const temaAnterior = document.documentElement.dataset.theme;
+  botonNuevo.click();
+  check(dialogo.open && document.getElementById('project-dialog-title').textContent === 'Nuevo proyecto' &&
+    document.activeElement === nombre && document.getElementById('p-avance').value === '0' &&
+    document.getElementById('p-estado').value === 'En curso',
+  'Nuevo proyecto abre el modal con los valores predeterminados y foco en el nombre');
+  const fondoClaro = getComputedStyle(dialogo).backgroundColor;
+  PSA.Tema.aplicar('dark', false);
+  const fondoOscuro = getComputedStyle(dialogo).backgroundColor;
+  check(fondoClaro !== fondoOscuro, 'El modal adapta sus colores entre los temas claro y oscuro');
+  PSA.Tema.aplicar(temaAnterior, false);
+
+  if (innerWidth <= 600) {
+    const rect = dialogo.getBoundingClientRect();
+    check(getComputedStyle(dialogo.querySelector('.grid')).gridTemplateColumns.split(' ').length === 1 &&
+      rect.left >= 0 && rect.right <= innerWidth && getComputedStyle(dialogo).overflowY === 'auto',
+    'El modal móvil usa una columna, cabe en pantalla y permite desplazamiento interno');
+  }
+
+  nombre.value = 'Cancelado sin persistir';
+  cancelar.click();
+  check(!dialogo.open && PSA.DB.getProyectos().length === 0,
+    'Cancelar con el botón de la ficha cierra el modal sin guardar');
+
+  botonNuevo.click();
+  nombre.value = 'Escape sin persistir';
+  dialogo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  check(!dialogo.open && PSA.DB.getProyectos().length === 0,
+    'Escape cancela la ficha nueva sin guardar');
+
+  botonNuevo.click();
+  cancelar.click();
+  check(!dialogo.open && PSA.DB.getProyectos().length === 0,
+    'El botón de cierre cancela la creación sin guardar');
+
+  botonNuevo.click();
+  guardar.click();
+  await esperar();
+  check(PSA.DB.getProyectos().length === 0 &&
+    document.getElementById('toast').textContent.includes('nombre del proyecto es obligatorio') &&
+    dialogo.open,
+  'La validación de nombre mantiene el modal abierto y no crea proyectos');
+  const nombreProyecto = 'Proyecto creado desde el modal';
+  nombre.value = nombreProyecto;
+  guardar.click();
+  await esperar();
+  check(PSA.DB.getProyectos().length === 0 &&
+    document.getElementById('toast').textContent.includes('responsable es obligatorio'),
+  'La validación de responsable se conserva');
+  responsable.value = 'Responsable sintético';
+  guardar.click();
+  await esperar();
+  check(PSA.DB.getProyectos().length === 0 &&
+    document.getElementById('toast').textContent.includes('fecha de inicio es obligatoria'),
+  'La validación de fecha de inicio se conserva');
+  inicio.value = '2026-01-15';
+  guardar.click();
+  await esperar();
+  const proyecto = PSA.DB.getProyectos()[0];
+  check(!!proyecto && proyecto.nombre === nombreProyecto && !dialogo.open &&
+    document.querySelectorAll('#tabla-proyectos-body tr').length === 1 &&
+    document.querySelector('#tabla-proyectos-body strong').textContent === nombreProyecto,
+  'Guardar persiste el nuevo proyecto, cierra el modal y actualiza el listado');
+
+  const fila = document.querySelector('#tabla-proyectos-body tr');
+  fila.querySelector('.row-actions button').click();
+  check(dialogo.open && PSA.Proyectos.editandoId === proyecto.id &&
+    document.getElementById('project-dialog-title').textContent === 'Editar proyecto',
+  'Editar reutiliza la ficha modal existente');
+  const nombreEditado = 'Proyecto editado desde el modal';
+  nombre.value = nombreEditado;
+  guardar.click();
+  await esperar();
+  check(!dialogo.open && PSA.DB.getProyectos()[0].nombre === nombreEditado &&
+    document.querySelector('#tabla-proyectos-body strong').textContent === nombreEditado,
+  'Guardar edición actualiza el proyecto y el listado como antes');
+  return { resultados };
+};
+
 window.probarPresentacionTableros = async function () {
   const resultados = [];
   const check = (valor, nombre) => {

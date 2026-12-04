@@ -408,6 +408,8 @@ tr:hover td { background: #f7f9fc; }
 .project-table-progress-value { font-size: 11px; margin-top: 2px; }
 .project-division { color: var(--muted); font-size: 11px; }
 .project-date { white-space: nowrap; }
+.project-view-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.project-view-heading h2 { margin: 0; color: var(--navy); font-size: 20px; }
 .project-progress-cell { min-width: 90px; }
 .work-follow-up {
   justify-self: start;
@@ -422,6 +424,25 @@ tr:hover td { background: #f7f9fc; }
   cursor: pointer;
 }
 .work-follow-up:hover { text-decoration: underline; }
+#proyecto-dialog {
+  width: min(920px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(92vh, 960px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#proyecto-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+#proyecto-dialog .project-dialog-card { margin: 0; }
+.project-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.project-dialog-heading h2 { margin: 0; padding: 0; border: 0; color: var(--text-strong); font-size: 20px; letter-spacing: 0; text-transform: none; }
+#proyecto-dialog .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#proyecto-dialog label { min-width: 0; }
 #seguimiento-dialog {
   width: min(860px, calc(100% - 24px));
   max-height: calc(100dvh - 32px);
@@ -1077,6 +1098,11 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
 #trabajo-dialog-contexto { font-size: 13px; color: var(--muted); }
 #v-tableros[aria-busy="true"] { opacity: .7; }
 @media (max-width: 600px) {
+  #proyecto-dialog { width: calc(100vw - 20px); max-height: 92vh; }
+  #proyecto-dialog .project-dialog-card { padding: 16px; }
+  #proyecto-dialog .grid { grid-template-columns: 1fr; }
+  .project-view-heading { align-items: flex-start; }
+  .project-view-heading h2 { font-size: 18px; }
   #trabajo-dialog .grid { grid-template-columns: 1fr; }
   #trabajo-dialog { padding: 16px; }
 }
@@ -1403,6 +1429,8 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
 :root[data-theme="dark"] #tablero-seleccion-movimiento h3 { color: var(--text-strong); }
 :root[data-theme="dark"] #trabajo-dialog { background: var(--surface); color: var(--text); border-color: var(--border); }
 :root[data-theme="dark"] #trabajo-dialog::backdrop { background: #050a12; opacity: .82; }
+:root[data-theme="dark"] #proyecto-dialog { background: var(--surface); color: var(--text); border-color: var(--border); }
+:root[data-theme="dark"] #proyecto-dialog::backdrop { background: #050a12; opacity: .82; }
 :root[data-theme="dark"] .connect-box h2 { color: var(--text-strong); }
 :root[data-theme="dark"] .connect-hint code { background: var(--surface-muted); color: var(--text); }
 :root[data-theme="dark"] .edit-indicator { background: #44371f; color: #fff0c2; border-color: #8b7138; }
