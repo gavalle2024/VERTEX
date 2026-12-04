@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Desde el detalle de un tablero, **Reporte semanal / PDF** abre un diálogo para elegir el tablero, un rango de fechas y si se deben incluir las tarjetas sin actividad registrada. **Semana actual** configura de lunes a domingo según `America/Argentina/Buenos_Aires`. La vista previa se presenta antes de usar **Imprimir / Guardar como PDF**; la aplicación no descarga ni guarda el PDF automáticamente.
+Desde el detalle de un tablero, **Reporte semanal / PDF** abre un diálogo para elegir el tablero, un rango de fechas y si se deben incluir las tarjetas sin actividad registrada. **Semana actual** configura de lunes a domingo según `America/Argentina/Buenos_Aires`. La vista previa es opcional: **Imprimir / Guardar como PDF** genera el informe y abre directamente el diálogo nativo. La aplicación no descarga ni guarda el PDF automáticamente.
 
 El documento incluye:
 
@@ -78,6 +78,34 @@ La extracción de texto representa los acentos con una codificación distinta en
 
 ### Pendientes y limitaciones
 
-- La ejecución automática no pudo cargar la aplicación mediante el servidor HTTP dentro del proceso Chromium controlado por Selenium en este entorno; por ello, el PDF final se generó desde un documento temporal aislado que reutiliza el CSS A4 del informe y datos sintéticos. No se utilizaron `db/vertex.db` ni datos productivos.
-- Falta completar visualmente en Chrome/Edge la vista previa de la aplicación real, los saltos de página, los encabezados/pies y «Guardar como PDF» desde el diálogo nativo. Tampoco se confirmó una descarga real mediante el botón del diálogo dentro de la SPA.
-- Debe repetirse `probarReporteSemanalYZonaHoraria()` después de incorporar el caso UTC adicional para actualizar el conteo final de comprobaciones aprobadas.
+- La vista previa visual y los saltos de página deben revisarse manualmente en una ventana visible de Chrome/Edge. Las comprobaciones automatizadas verifican estructura, extracción de contenido y páginas no vacías.
+- La automatización invocó `Page.printToPDF`; no interactuó con el diálogo nativo visible ni seleccionó manualmente «Guardar como PDF».
+
+## Corrección de habilitación de impresión directa
+
+### Causa
+
+El botón se habilitaba únicamente al completar `generarVistaPrevia()`. Además, el listener `input` deshabilitaba el botón cada vez que cambiaba el formulario. La función `imprimir()` dependía de que el artículo de vista previa ya estuviera generado, por lo que obligaba a abrirla antes de imprimir.
+
+### Cambios
+
+- `js/reporte-tablero.js`: se agregó validación inmediata del tablero y del período (`desde`/`hasta`) y el botón se habilita cuando esos datos son válidos. Cambiar o vaciar una fecha, invertir el rango o quitar la selección vuelve a deshabilitarlo. La generación del documento se comparte entre la vista previa y la impresión directa; esta última prepara el artículo de impresión sin mostrar la vista previa. Se conserva la limpieza del artículo después de imprimir.
+- `tests/tableros.browser.js`: se añadieron pruebas de tablero ausente, fechas faltantes, período invertido, rehabilitación del período corregido, impresión directa sin vista previa e igualdad de información con la vista previa.
+- No fue necesario cambiar el HTML ni los estilos.
+
+### Validación de la corrección
+
+- `probarReporteSemanalYZonaHoraria()` ejecutada en Chrome 158.0.8127.88: 21 comprobaciones aprobadas.
+- La misma prueba ejecutada en Microsoft Edge 158.0.4370.61: 21 comprobaciones aprobadas.
+- En ambos navegadores se comprobó que la impresión se puede iniciar sin mostrar la vista previa, que las fechas inválidas deshabilitan el botón y que la salida contiene la misma información que la vista previa.
+- Las comprobaciones UTC-3 existentes aprobaron en ambos navegadores; no se modificaron las conversiones de `America/Argentina/Buenos_Aires`.
+- `node --check js/reporte-tablero.js` y `node --check tests/tableros.browser.js`: aprobados.
+- `node --test tests/db.test.cjs`: 110 pruebas aprobadas, 0 fallidas.
+- No se modificó el esquema ni los datos SQLite y no se usó la base productiva.
+
+Luego se agregaron eventos sintéticos con marcas UTC 12:00, 15:00 y 00:00 al reporte y una comprobación de su representación local. La prueba completa se repitió:
+
+- Chrome 158.0.8127.88: 22 comprobaciones aprobadas.
+- Microsoft Edge 158.0.4370.61: 22 comprobaciones aprobadas.
+- Se generó un PDF desde el artículo de impresión de la aplicación mediante `Page.printToPDF` en cada navegador: `reporte-directo-chrome-final.pdf` (83.489 bytes) y `reporte-directo-edge-final.pdf` (83.503 bytes). Ambos tienen 13 páginas, sin páginas vacías; la extracción confirmó el título, tablero, extremos de la paginación del historial, responsable y horarios locales 09:00, 12:00 y 21:00.
+- Estos PDF y los datos de prueba están fuera del repositorio y no se crearon con la base productiva.

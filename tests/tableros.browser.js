@@ -2054,6 +2054,9 @@ window.probarReporteSemanalYZonaHoraria = async function () {
   const domingo = new Date(lunes);
   domingo.setUTCDate(domingo.getUTCDate() + 6);
   const hasta = domingo.toISOString().slice(0, 10);
+  const diaSiguienteUTC = new Date(`${desde}T12:00:00Z`);
+  diaSiguienteUTC.setUTCDate(diaSiguienteUTC.getUTCDate() + 1);
+  const diaSiguiente = diaSiguienteUTC.toISOString().slice(0, 10);
 
   await PSA.DB.transaccion(tx => {
     tx.run('DELETE FROM actividad WHERE tarjeta_id=?', [sinActividad]);
@@ -2073,6 +2076,14 @@ window.probarReporteSemanalYZonaHoraria = async function () {
         VALUES (?,?,?,?,?,?,?,?)`,
       [proyecto.id, tablero, tarjeta, 'Tarjeta sintética', 'nota_paginacion',
         `MARCA_PAGINACION_${String(indice).padStart(3, '0')}`, 'Prueba', `${desde}T05:00:00.000Z`]);
+    }
+    for (const instante of [`${desde}T12:00:00.000Z`, `${desde}T15:00:00.000Z`,
+      `${diaSiguiente}T00:00:00.000Z`]) {
+      tx.run(`INSERT INTO actividad
+        (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
+        VALUES (?,?,?,?,?,?,?,?)`,
+      [proyecto.id, tablero, tarjeta, 'Tarjeta sintética', 'nota_horaria',
+        'Prueba horaria UTC', 'Prueba', instante]);
     }
     tx.run(`INSERT INTO actividad
       (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
@@ -2100,8 +2111,57 @@ window.probarReporteSemanalYZonaHoraria = async function () {
   PSA.Tableros.abrirProyecto(proyecto.id);
   document.querySelector(`[data-accion="abrir"][data-id="${CSS.escape(tablero)}"]`).click();
   document.querySelector('[data-accion="reporte-semanal"]').click();
-  document.getElementById('reporte-desde').value = desde;
-  document.getElementById('reporte-hasta').value = hasta;
+  const selectorTablero = document.getElementById('reporte-tablero');
+  const fechaDesde = document.getElementById('reporte-desde');
+  const fechaHasta = document.getElementById('reporte-hasta');
+  const botonPDF = document.getElementById('reporte-pdf');
+  selectorTablero.value = '';
+  selectorTablero.dispatchEvent(new Event('input', { bubbles: true }));
+  check(botonPDF.disabled, 'El botón de impresión queda deshabilitado sin tablero seleccionado');
+  selectorTablero.value = tablero;
+  selectorTablero.dispatchEvent(new Event('input', { bubbles: true }));
+  check(!botonPDF.disabled, 'El tablero y el período válido habilitan impresión sin vista previa');
+  fechaHasta.value = '';
+  fechaHasta.dispatchEvent(new Event('input', { bubbles: true }));
+  check(botonPDF.disabled, 'Una fecha faltante deshabilita la impresión');
+  fechaHasta.value = hasta;
+  fechaHasta.dispatchEvent(new Event('input', { bubbles: true }));
+  check(!botonPDF.disabled, 'Completar la fecha faltante vuelve a habilitar la impresión');
+  fechaDesde.value = hasta;
+  fechaHasta.value = desde;
+  fechaHasta.dispatchEvent(new Event('input', { bubbles: true }));
+  check(botonPDF.disabled, 'Un período invertido deshabilita la impresión');
+  fechaDesde.value = desde;
+  fechaHasta.value = hasta;
+  fechaDesde.dispatchEvent(new Event('input', { bubbles: true }));
+  check(!botonPDF.disabled, 'Corregir el período vuelve a habilitar la impresión');
+
+  const printOriginal = window.print;
+  let impresionesDirectas = 0;
+  window.print = () => { impresionesDirectas++; };
+  try {
+    botonPDF.click();
+    const documentoImpresion = document.getElementById('reporte-documento-impresion');
+    check(impresionesDirectas === 1 && document.getElementById('reporte-documento').hidden &&
+      document.body.classList.contains('printing-report') &&
+      documentoImpresion.textContent.includes('MARCA_PAGINACION_000') &&
+      documentoImpresion.textContent.includes('MARCA_PAGINACION_204'),
+    'Imprimir directamente genera el documento completo sin mostrar la vista previa');
+    const textoImpresionDirecta = documentoImpresion.textContent
+      .replace(/Generado: \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/, 'Generado: normalizado');
+    window.dispatchEvent(new Event('afterprint'));
+    check(documentoImpresion.hidden && !document.body.classList.contains('printing-report'),
+      'Al finalizar la impresión directa se restaura la interfaz');
+    window.print = printOriginal;
+    document.getElementById('reporte-vista-previa').click();
+    const textoVistaPrevia = document.getElementById('reporte-documento').textContent
+      .replace(/Generado: \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/, 'Generado: normalizado');
+    check(textoVistaPrevia === textoImpresionDirecta,
+      'La impresión directa y la vista previa contienen la misma información');
+  } finally {
+    window.print = printOriginal;
+  }
+
   document.getElementById('reporte-vista-previa').click();
   const documento = document.getElementById('reporte-documento');
   check(!documento.hidden && documento.textContent.includes('MARCA_PAGINACION_000') &&
@@ -2116,6 +2176,9 @@ window.probarReporteSemanalYZonaHoraria = async function () {
     documento.textContent.includes('Seguimiento sintético relevante') &&
     documento.textContent.includes('Distribución actual por etapa'),
   'El reporte incluye datos relacionados de tarjeta, seguimiento y distribución actual');
+  check(documento.textContent.includes('09:00') && documento.textContent.includes('12:00') &&
+    documento.textContent.includes('21:00'),
+  'El historial del reporte presenta los eventos UTC a la hora local de Buenos Aires');
   check(!documento.querySelector('img, script') && documento.textContent.includes('<img src=x onerror=alert(1)>'),
     'Los datos de usuario se representan escapados en el documento');
   check(document.getElementById('reporte-documento-impresion').hidden &&
@@ -2129,7 +2192,6 @@ window.probarReporteSemanalYZonaHoraria = async function () {
   check(document.getElementById('reporte-documento').textContent.includes('Tarjeta sin actividad'),
     'La sección de tarjetas sin actividad se incorpora solo cuando se solicita');
 
-  const printOriginal = window.print;
   let impresiones = 0;
   window.print = () => { impresiones++; };
   try {

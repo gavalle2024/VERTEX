@@ -44,6 +44,32 @@
     return { desde, hasta };
   }
 
+  function _formularioValido() {
+    if (!PSA.DB.tieneArchivo) return false;
+    const tableroId = $('reporte-tablero').value;
+    if (!tableroId || !PSA.Trabajo.getTableros().some(tablero => tablero.id === tableroId)) return false;
+    try {
+      _leerPeriodo();
+      return true;
+    } catch (error) {
+      if (error instanceof Error &&
+        (error.message === 'Ingrese fechas válidas.' ||
+          error.message === 'La fecha inicial no puede ser posterior a la fecha final.')) return false;
+      throw error;
+    }
+  }
+
+  function _actualizarEstadoFormulario() {
+    const valido = _formularioValido();
+    $('reporte-pdf').disabled = !valido;
+    if (valido) $('reporte-error').textContent = '';
+  }
+
+  function _invalidarDocumento() {
+    $('reporte-documento').hidden = true;
+    $('reporte-documento-impresion').hidden = true;
+  }
+
   function _actividadCompleta(tableroId) {
     const eventos = [];
     let antesId;
@@ -274,10 +300,9 @@
       $('reporte-hasta').value = semana.hasta;
       $('reporte-sin-actividad').checked = false;
       $('reporte-error').textContent = '';
-      $('reporte-documento').hidden = true;
-      $('reporte-documento-impresion').hidden = true;
-      $('reporte-pdf').disabled = true;
+      _invalidarDocumento();
       if (!$('reporte-dialog').open) $('reporte-dialog').showModal();
+      _actualizarEstadoFormulario();
       $('reporte-tablero').focus();
     } catch (error) {
       _mostrarError(error);
@@ -285,7 +310,7 @@
     }
   }
 
-  function generarVistaPrevia() {
+  function _generarDocumento(mostrarVistaPrevia) {
     try {
       if (!PSA.DB.tieneArchivo) throw new Error('Conecte la base de datos para generar el reporte.');
       const tableroId = $('reporte-tablero').value;
@@ -294,26 +319,37 @@
       const documento = _armarDocumento(tableroId, periodo, $('reporte-sin-actividad').checked);
       $('reporte-documento').innerHTML = documento;
       $('reporte-documento-impresion').innerHTML = documento;
-      $('reporte-documento').hidden = false;
-      $('reporte-pdf').disabled = false;
+      $('reporte-documento').hidden = !mostrarVistaPrevia;
+      $('reporte-documento-impresion').hidden = true;
+      _actualizarEstadoFormulario();
       $('reporte-error').textContent = '';
-      $('reporte-documento').scrollIntoView({ block: 'start' });
+      if (mostrarVistaPrevia) $('reporte-documento').scrollIntoView({ block: 'start' });
       return true;
     } catch (error) {
       _mostrarError(error);
-      $('reporte-pdf').disabled = true;
+      _actualizarEstadoFormulario();
       return false;
     }
   }
 
+  function generarVistaPrevia() {
+    return _generarDocumento(true);
+  }
+
   function imprimir() {
-    if ($('reporte-documento').hidden && !generarVistaPrevia()) return false;
+    if (!_formularioValido()) {
+      _actualizarEstadoFormulario();
+      _mostrarError(new Error('Seleccione un tablero y un período válido.'));
+      return false;
+    }
+    if (!_generarDocumento(false)) return false;
     const tablero = PSA.Trabajo.getTableros().find(item => item.id === $('reporte-tablero').value);
     const periodo = _leerPeriodo();
     const slug = (tablero ? tablero.nombre : 'tablero').normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
     tituloAnterior = document.title;
     document.title = `Reporte-semanal-${slug}-${periodo.desde}-${periodo.hasta}`;
+    $('reporte-documento-impresion').hidden = false;
     document.body.classList.add('printing-report');
     window.print();
     return true;
@@ -324,6 +360,8 @@
       const semana = _semanaActual();
       $('reporte-desde').value = semana.desde;
       $('reporte-hasta').value = semana.hasta;
+      _invalidarDocumento();
+      _actualizarEstadoFormulario();
     });
     $('reporte-vista-previa').addEventListener('click', generarVistaPrevia);
     $('reporte-pdf').addEventListener('click', imprimir);
@@ -331,18 +369,25 @@
     $('reporte-dialog').addEventListener('cancel', () => { $('reporte-error').textContent = ''; });
     $('reporte-dialog').addEventListener('close', () => {
       document.body.classList.remove('printing-report');
+      $('reporte-documento-impresion').hidden = true;
       if (tituloAnterior) document.title = tituloAnterior;
       tituloAnterior = '';
     });
     $('reporte-dialog').addEventListener('input', event => {
       if (event.target.matches('#reporte-tablero, #reporte-desde, #reporte-hasta, #reporte-sin-actividad')) {
-        $('reporte-documento').hidden = true;
-        $('reporte-documento-impresion').hidden = true;
-        $('reporte-pdf').disabled = true;
+        _invalidarDocumento();
+        _actualizarEstadoFormulario();
+      }
+    });
+    $('reporte-dialog').addEventListener('change', event => {
+      if (event.target.matches('#reporte-tablero, #reporte-desde, #reporte-hasta')) {
+        _invalidarDocumento();
+        _actualizarEstadoFormulario();
       }
     });
     window.addEventListener('afterprint', () => {
       document.body.classList.remove('printing-report');
+      $('reporte-documento-impresion').hidden = true;
       if (tituloAnterior) document.title = tituloAnterior;
       tituloAnterior = '';
     });
