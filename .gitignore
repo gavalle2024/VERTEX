@@ -43,3 +43,4 @@ build/
 *.xls
 ~$*.docx
 ~$*.xlsx
+reporte-commits.txt
