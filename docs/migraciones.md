@@ -1,4 +1,23 @@
-# Persistencia relacional y migraciones — esquema 5
+# Persistencia relacional y migraciones — esquema 6
+
+## Estado operativo de tableros: 5 → 6 (2026-12-04)
+
+Migración aditiva con dos columnas nuevas en `tableros`; no reconstruye tablas ni cambia índices, FK, relaciones, tarjetas, listas o actividades existentes.
+
+| Columna | Tipo y valor predeterminado | Restricción |
+|---|---|---|
+| `estado_operativo` | `TEXT NOT NULL DEFAULT 'en_curso'` | `CHECK` limitado a `en_curso`, `en_pausa`, `detenido` |
+| `motivo_estado` | `TEXT NOT NULL DEFAULT ''` | `CHECK` cruzado: vacío en curso; al menos un carácter no blanco en pausa/detenido |
+
+El `CHECK` del motivo contempla espacios, tabulaciones, saltos de línea y espacios Unicode usados por `String.trim()`. La API valida y recorta el motivo (máximo 10.000 caracteres). Reanudar limpia el motivo actual, sin eliminar los motivos del historial. Los tableros existentes se inicializan en **En curso como valor técnico de migración**, no como una evaluación de su situación real.
+
+`validarV5()` reconoce la base anterior antes de solicitar consentimiento. El flujo existente de `migrarConexion()` migra una candidata en memoria de manera transaccional, verifica que el original no cambió, genera el respaldo exacto y verifica sus bytes antes de escribir el archivo migrado. No se publica la candidata hasta terminar la escritura. Un fallo SQL revierte la migración; cancelar no escribe ni crea respaldos. Reabrir una base v6 no repite la migración. No se han migrado bases productivas durante el desarrollo.
+
+`guardarTablero()` conserva los campos omitidos al editar, valida el estado, exige motivo para pausa/detención y actualiza tablero e historial en una misma transacción. `tablero_estado_operativo_cambiado` guarda en `actividad.detalle` un JSON con `tablero_nombre`, `anterior` (o `null` al crear) y `actual`; cada snapshot contiene `estado_operativo` y `motivo_estado`. Se reutilizan las referencias a proyecto/tablero, actor local y timestamp UTC existentes. El historial y el reporte presentan la hora de Buenos Aires. Guardar valores idénticos no cambia `updated_at` ni registra eventos; cambiar solo el motivo sí registra un evento.
+
+El estado no afecta el archivado, las validaciones de contenedores ni la operación de tarjetas. No se agregan métricas, filtros, tablas o mecanismos de persistencia.
+
+Validación sintética: migración 5 → 6, comparación de todas las columnas anteriores con datos, índices/FK, consentimiento/cancelación, respaldo binario, rollback e idempotencia; restricciones por SQL directo, transiciones, errores de escritura/cierre, actividad atómica y reapertura. Resultados y matriz de navegador en [cambios.md](cambios.md).
 
 ## Colores de encabezados: 4 → 5 (2026-11-20)
 
@@ -8,7 +27,7 @@ La migración aditiva incorpora `listas.color TEXT NOT NULL DEFAULT ''` con `CHE
 
 El esquema vigente agrega únicamente `seguimiento_tarjeta`, con FK restrictiva a `tarjetas`, clave de creación única, fecha, tipo, descripción, estado, vencimiento y timestamps. Índices por tarjeta/fecha y tarjeta/estado. No reconstruye tablas, elimina datos ni modifica journal/WAL. La auditoría se conserva en `actividad` mediante la misma transacción de cada operación. La validación histórica `validarV3()` conserva el flujo de consentimiento y respaldo exacto existente; no se migra una base por el mero hecho de abrirla.
 
-El diseño completo y los resultados históricos están en [seguimiento-tarjetas.md](seguimiento-tarjetas.md). Solo se aplicó a bases sintéticas. La aplicación local requiere revisión antes de autorizar una migración productiva. Las secciones siguientes documentan la evolución previa hasta v3; el destino vigente de migración y de bases nuevas es v5.
+El diseño completo y los resultados históricos están en [seguimiento-tarjetas.md](seguimiento-tarjetas.md). Solo se aplicó a bases sintéticas. La aplicación local requiere revisión antes de autorizar una migración productiva. Las secciones siguientes documentan la evolución previa hasta v3; el destino vigente de migración y de bases nuevas es v6.
 
 **Fecha:** 2026-10-25
 
@@ -28,7 +47,7 @@ Orden de carga: sql.js, migraciones, DB, trabajo, proyectos, tableros, calendari
 
 ## Esquema histórico hasta v3
 
-`PRAGMA user_version=3` identificaba ese esquema histórico; la versión vigente es 5 y no equivale a la versión de la aplicación. Una versión desconocida superior se rechaza sin escritura.
+`PRAGMA user_version=3` identificaba ese esquema histórico; la versión vigente es 6 y no equivale a la versión de la aplicación. Una versión desconocida superior se rechaza sin escritura.
 
 | Tabla | Campos y comportamiento |
 |---|---|

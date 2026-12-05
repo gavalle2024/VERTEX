@@ -7,6 +7,7 @@ Desde el detalle de un tablero, **Reporte semanal / PDF** abre un diálogo para 
 El documento incluye:
 
 - Proyecto, tablero, período, hora de generación y zona horaria.
+- **Estado operativo actual al momento de generar el reporte**, con motivo actual en pausa/detención. No representa necesariamente el estado de todo el período. Los cambios operativos del período se presentan como actividades del tablero con sus snapshots y horarios, no como cambios de tarjetas.
 - Resumen de tarjetas actuales, eventos registrados, tarjetas creadas/modificadas, tarjetas con seguimiento y tarjetas marcadas completadas durante el período.
 - Distribución actual por etapa, con cantidades activas y archivadas.
 - Tarjetas vinculadas a eventos del período, agrupadas por su etapa actual, con descripción, fechas, responsables, etiquetas, prioridad, estado, actor/origen registrado y cronología.
@@ -44,7 +45,13 @@ El encabezado de impresión muestra el nombre del tablero y el rango mediante el
 - `tests/tableros.browser.js`: regresión con base sintética para límites de medianoche en BA, paginación mayor a 200 eventos, aislamiento por tablero, escape HTML, sección opcional y llamada a imprimir.
 - `AGENTS.md`, `docs/arquitectura.md` y `docs/cambios.md`: estructura del módulo y decisiones documentadas.
 
-**SQLite no fue modificado:** no se alteraron tablas, columnas, restricciones, claves, índices, datos ni versión de esquema. No se abrió ni utilizó `db/vertex.db`; las pruebas del navegador usaron una base SQLite sintética en memoria y handles simulados.
+**Implementación original del reporte:** no alteró tablas, columnas, restricciones, claves, índices, datos ni versión de esquema. La incorporación posterior del estado operativo utiliza las columnas del esquema 6, documentadas en [migraciones.md](migraciones.md); no las modifica al generar el informe. No se abrió ni utilizó `db/vertex.db`; las pruebas del navegador usaron una base SQLite sintética en memoria y handles simulados.
+
+### Estado operativo (2026-12-04)
+
+El encabezado agrega estado y motivo vigentes, escapados, con saltos de línea y ajuste de palabras largas. Vista previa e impresión directa reutilizan el mismo documento. Los eventos operativos se resumen mediante `PSA.Actividad.resumir()`, conservando motivos anteriores; no se infieren estados históricos a partir del valor actual.
+
+Validación: `probarEstadoOperativoTableros()` comprueba el contenido de vista previa y del documento enviado a `window.print()` (interceptado), en escritorio y a 390 px. La regresión completa `probarReporteSemanalYZonaHoraria()` conserva sus 22 comprobaciones, incluida impresión directa y límites de Buenos Aires. No se volvió a validar en esta tarea el diálogo nativo «Guardar como PDF» ni una salida binaria nueva en Chrome/Edge.
 
 ## Validación
 

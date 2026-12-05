@@ -482,7 +482,7 @@ test('B2: valida copia íntegra en una instancia independiente sin modificar ori
   const conexion = app.store.get('vertex_db');
   const resultado = await app.db.validarBackup(file);
   assert.equal(resultado.valido, true);
-  assert.equal(resultado.versionEsquema, 5);
+  assert.equal(resultado.versionEsquema, 6);
   assert.equal(resultado.consultas.proyectos, 1);
   assert.equal(resultado.consultas.tableros, 1);
   assert.equal(resultado.consultas.tarjetas, 1);
@@ -614,7 +614,7 @@ test('B3: prepara un respaldo válido y lo restaura a un archivo nuevo sin cambi
   const activoAntes = handleActivo.datos.slice();
   const preparada = await app.db.prepararRestauracion(origen);
   assert.equal(preparada.preparada, true);
-  assert.equal(preparada.versionEsquema, 5);
+  assert.equal(preparada.versionEsquema, 6);
   const destinoFolder = carpeta();
   app.window.seleccion = destinoFolder;
   const resultado = await app.db.restaurarBackup();
@@ -752,7 +752,7 @@ test('B1: crea respaldo validado sin leer el archivo activo ni cambiar conexión
   assert.match(sugerido, /^VERTEX_backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.db$/);
   assert.equal(resultado.ok, true);
   assert.equal(resultado.tamano, datos.length);
-  assert.equal(resultado.versionEsquema, 5);
+  assert.equal(resultado.versionEsquema, 6);
   assert.equal(resultado.ubicacion, destino.name);
   assert.equal(destino.escrituras, 1);
   assert.deepEqual(destino.datos, datos);
@@ -1078,7 +1078,7 @@ test('migración con consentimiento, respaldo exacto, campos históricos intacto
   const migrada = new SQL.Database(destino.file.datos);
   const columnas = valores[0].columns.join(',');
   assert.deepEqual(migrada.exec(`SELECT ${columnas} FROM proyectos`), valores);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 5);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 6);
   assert.equal(migrada.exec('SELECT count(*) FROM responsables')[0].values[0][0], 0);
   assert.equal(migrada.exec('SELECT count(*) FROM actividad')[0].values[0][0], 0);
   assert.equal(migrada.exec('SELECT prioridad,archivado,responsable_id,descripcion FROM proyectos')[0].values[0][0], 'Media');
@@ -1318,6 +1318,8 @@ test('fase 5: migración v1→v2 conserva responsables y asignaciones histórica
     lista_id: lista, titulo: 'Tarjeta v1', responsable_id: responsable, etiquetas: [etiqueta]
   });
   const v1 = new SQL.Database(app.db.exportarDB());
+  v1.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
+  v1.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v1.run('ALTER TABLE listas DROP COLUMN color');
   v1.run('DROP TABLE seguimiento_tarjeta');
   v1.run('DROP INDEX idx_tarjeta_responsables_responsable');
@@ -1348,7 +1350,7 @@ test('fase 5: migración v1→v2 conserva responsables y asignaciones histórica
   assert.equal(Buffer.compare(Buffer.from(destino.respaldos.get(resultado.respaldo).datos),
     Buffer.from(bytes)), 0);
   const migrada = new SQL.Database(destino.file.datos);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 5);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 6);
   assert.deepEqual(Array.from(migrada.exec('SELECT tarjeta_id,responsable_id FROM tarjeta_responsables')[0].values[0]),
     [tarjeta, responsable]);
   migrada.close();
@@ -1431,6 +1433,8 @@ test('fase 6: migración v2→v3 captura títulos históricos y revierte ante fa
   const lista = app.trabajo.getListas(tablero)[0].id;
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: lista, titulo: 'Título anterior' });
   const v2 = new SQL.Database(app.db.exportarDB());
+  v2.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
+  v2.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v2.run('ALTER TABLE listas DROP COLUMN color');
   v2.run('DROP TABLE seguimiento_tarjeta');
   v2.run('ALTER TABLE actividad DROP COLUMN tarjeta_titulo');
@@ -1454,7 +1458,7 @@ test('fase 6: migración v2→v3 captura títulos históricos y revierte ante fa
   const resultado = await app.db.migrarConexion();
   assert.equal(resultado.ok, true);
   const migrada = new SQL.Database(destino.file.datos);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 5);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 6);
   assert.equal(migrada.exec('SELECT tarjeta_titulo FROM actividad WHERE tarjeta_id=?', [tarjeta])[0].values[0][0],
     'Título anterior');
   migrada.close();
@@ -1582,6 +1586,8 @@ test('seguimiento: migración v3→v4 aditiva con respaldo exacto, rollback e id
   const tablero = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Migración seguimiento' });
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: app.trabajo.getListas(tablero)[0].id, titulo: 'Conservar' });
   const v3 = new SQL.Database(app.db.exportarDB());
+  v3.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
+  v3.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v3.run('ALTER TABLE listas DROP COLUMN color');
   v3.run('DROP TABLE seguimiento_tarjeta');
   v3.run('PRAGMA user_version=3');
@@ -1623,6 +1629,8 @@ test('colores de listas: migración v4 segura y persistencia independiente', asy
   const listas = app.trabajo.getListas(tablero);
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Conservar', descripcion: 'Descripción intacta' });
   const v4 = new SQL.Database(app.db.exportarDB());
+  v4.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
+  v4.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v4.run('ALTER TABLE listas DROP COLUMN color');
   v4.run('PRAGMA user_version=4');
   const anteriores = v4.exec('SELECT * FROM listas ORDER BY id');
@@ -1671,6 +1679,160 @@ test('colores de listas: migración v4 segura y persistencia independiente', asy
   await reapertura.trabajo.guardarLista({ id: listas[0].id, color: '' });
   assert.equal(reapertura.trabajo.getListas(tablero)[0].color, '');
   assert.equal(reapertura.trabajo.getListas(tablero)[1].color, '#123456');
+});
+
+test('estado operativo: migración v5→v6 aditiva, consentimiento, respaldo exacto y rollback', async () => {
+  const app = await entornoNuevo();
+  await app.db.saveProyecto(proyecto, true);
+  const id = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Tablero v5' });
+  const lista = app.trabajo.getListas(id)[0];
+  const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: lista.id, titulo: 'Conservar' });
+  const v5 = new SQL.Database(app.db.exportarDB());
+  v5.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
+  v5.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
+  v5.run('PRAGMA user_version=5');
+  const tablas = v5.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")[0].values.flat();
+  const anteriores = tablas.map(tabla => v5.exec(`SELECT * FROM ${tabla} ORDER BY rowid`));
+  const indices = v5.exec("SELECT name,sql FROM sqlite_master WHERE type='index' ORDER BY name");
+  const bytes = v5.export();
+  v5.close();
+
+  const rollback = new SQL.Database(bytes);
+  rollback.run('PRAGMA foreign_keys=ON');
+  const ejecutar = rollback.run.bind(rollback);
+  rollback.run = (sql, params) => {
+    if (sql === 'PRAGMA user_version=6') throw new Error('Fallo v6 simulado');
+    return ejecutar(sql, params);
+  };
+  assert.throws(() => app.esquema.migrar(rollback), /Fallo v6/);
+  assert.equal(rollback.exec('PRAGMA user_version')[0].values[0][0], 5);
+  assert.equal(rollback.exec('PRAGMA table_info(tableros)')[0].values.some(row => row[1] === 'estado_operativo'), false);
+  tablas.forEach((tabla, i) => assert.deepEqual(rollback.exec(`SELECT * FROM ${tabla} ORDER BY rowid`), anteriores[i]));
+  rollback.close();
+
+  const destino = await solicitarMigracion(app, bytes);
+  assert.equal(destino.respaldos.size, 0);
+  await assert.rejects(app.trabajo.guardarTablero({ id, estado_operativo: 'detenido', motivo_estado: 'No autorizado' }), /migración pendiente/);
+  app.db.cancelarMigracion();
+  assert.equal(destino.file.escrituras, 0);
+  assert.equal(destino.respaldos.size, 0);
+  app.window.seleccion = destino;
+  await app.db.configurarCarpeta();
+  const resultado = await app.db.migrarConexion();
+  assert.equal(resultado.ok, true);
+  assert.deepEqual(Buffer.from(destino.respaldos.get(resultado.respaldo).datos), Buffer.from(bytes));
+  const migrada = new SQL.Database(destino.file.datos);
+  migrada.run('PRAGMA foreign_keys=ON');
+  app.esquema.validar(migrada);
+  tablas.forEach((tabla, i) => {
+    if (!anteriores[i].length) return;
+    assert.deepEqual(migrada.exec(`SELECT ${anteriores[i][0].columns.join(',')} FROM ${tabla} ORDER BY rowid`), anteriores[i]);
+  });
+  assert.deepEqual(migrada.exec("SELECT name,sql FROM sqlite_master WHERE type='index' ORDER BY name"), indices);
+  assert.equal(migrada.exec('PRAGMA foreign_key_check').length, 0);
+  const antesRepetir = migrada.exec('SELECT * FROM tableros');
+  app.esquema.migrar(migrada);
+  assert.deepEqual(migrada.exec('SELECT * FROM tableros'), antesRepetir);
+  migrada.close();
+  assert.equal(app.trabajo.getTableros()[0].estado_operativo, 'en_curso');
+  assert.equal(app.trabajo.getTableros()[0].motivo_estado, '');
+  assert.equal(app.trabajo.getTarjetas()[0].id, tarjeta);
+  const reapertura = entorno(app.store.get('vertex_db'));
+  await reapertura.db.init();
+  assert.equal(reapertura.db.estado.requiereMigracion, false);
+  assert.equal(destino.file.escrituras, 1);
+});
+
+test('estado operativo: transiciones, motivos, idempotencia, restricciones SQL e independencia', async () => {
+  const app = await entornoNuevo();
+  await app.db.saveProyecto(proyecto, true);
+  const id = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Operativo' });
+  const tablero = () => app.trabajo.getTableros().find(t => t.id === id);
+  const eventos = () => app.trabajo.getActividad({ tableroId: id }).filter(e => e.tipo === 'tablero_estado_operativo_cambiado');
+  assert.equal(tablero().estado_operativo, 'en_curso');
+  assert.equal(eventos().length, 0);
+  await assert.rejects(app.trabajo.guardarTablero({ id, estado_operativo: 'otro' }), /estado operativo/);
+  for (const estado of ['en_pausa', 'detenido']) {
+    for (const motivo of ['', ' \t\r\n ', '\u00a0\u2003\u2028\u3000']) {
+      await assert.rejects(app.trabajo.guardarTablero({ id, estado_operativo: estado, motivo_estado: motivo }), /motivo/);
+      await assert.rejects(app.db.transaccion(tx => tx.run(
+        'UPDATE tableros SET estado_operativo=?,motivo_estado=? WHERE id=?', [estado, motivo, id])), /CHECK/);
+    }
+  }
+  await assert.rejects(app.db.transaccion(tx => tx.run('UPDATE tableros SET estado_operativo=? WHERE id=?', ['otro', id])), /CHECK/);
+  await assert.rejects(app.db.transaccion(tx => tx.run('UPDATE tableros SET motivo_estado=? WHERE id=?', ['Motivo en curso', id])), /CHECK/);
+  await assert.rejects(app.db.transaccion(tx => tx.run('UPDATE tableros SET estado_operativo=NULL WHERE id=?', [id])), /NOT NULL/);
+  assert.equal(eventos().length, 0);
+  const estados = ['en_pausa', 'detenido', 'en_pausa', 'en_curso', 'detenido', 'en_curso'];
+  let anterior = { estado_operativo: 'en_curso', motivo_estado: '' };
+  for (const estado of estados) {
+    const motivo = estado === 'en_curso' ? '' : 'Pendiente de recursos\nSegunda línea';
+    await app.trabajo.guardarTablero({ id, estado_operativo: estado, motivo_estado: '  ' + motivo + '  ' });
+    const actual = { estado_operativo: estado, motivo_estado: motivo };
+    const evento = eventos()[0];
+    assert.deepEqual(JSON.parse(evento.detalle), { tablero_nombre: 'Operativo', anterior, actual });
+    assert.equal(evento.tablero_id, id);
+    assert.equal(evento.tarjeta_id, null);
+    assert.equal(evento.actor, 'Instalación local');
+    assert.ok(evento.created_at.endsWith('Z'));
+    assert.equal(tablero().motivo_estado, motivo);
+    const cantidad = app.trabajo.getActividad().length;
+    const fecha = tablero().updated_at;
+    await app.trabajo.guardarTablero({ id, estado_operativo: estado, motivo_estado: motivo });
+    assert.equal(app.trabajo.getActividad().length, cantidad);
+    assert.equal(tablero().updated_at, fecha);
+    anterior = actual;
+  }
+  assert.equal(eventos().length, estados.length);
+  await app.trabajo.guardarTablero({ id, estado_operativo: 'en_pausa', motivo_estado: 'Motivo anterior' });
+  await app.trabajo.guardarTablero({ id, motivo_estado: 'Motivo nuevo' });
+  const cambio = JSON.parse(eventos()[0].detalle);
+  assert.equal(cambio.anterior.motivo_estado, 'Motivo anterior');
+  assert.equal(cambio.actual.motivo_estado, 'Motivo nuevo');
+  assert.equal(cambio.actual.estado_operativo, 'en_pausa');
+  const listas = app.trabajo.getListas(id);
+  const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Editable' });
+  await app.trabajo.guardarTarjeta({ id: tarjeta, titulo: 'Editada en pausa' });
+  await app.trabajo.moverTarjeta(tarjeta, listas[1].id, 0);
+  await app.trabajo.guardarSeguimiento({ tarjeta_id: tarjeta, clave_creacion: 'estado-test',
+    fecha: '2026-12-04', tipo: 'Novedad', descripcion: 'Seguimiento en pausa', estado: 'En curso' });
+  await app.trabajo.archivar('tablero', id, true);
+  assert.equal(tablero().estado_operativo, 'en_pausa');
+  await app.trabajo.archivar('tablero', id, false);
+  await app.trabajo.guardarTablero({ id, estado_operativo: 'detenido', motivo_estado: 'Detenido sin bloquear' });
+  await app.trabajo.guardarTarjeta({ id: tarjeta, titulo: 'Editada detenida' });
+  await app.trabajo.moverTarjeta(tarjeta, listas[0].id, 0);
+  assert.equal(tablero().estado_operativo, 'detenido');
+  const reapertura = entorno(app.store.get('vertex_db'));
+  await reapertura.db.init();
+  assert.equal(reapertura.trabajo.getTableros()[0].motivo_estado, 'Detenido sin bloquear');
+  assert.equal(reapertura.trabajo.getActividad({ tableroId: id }).length, app.trabajo.getActividad({ tableroId: id }).length);
+});
+
+test('estado operativo: fallo SQL y write/close no publican estado ni actividad parciales', async () => {
+  const app = await entornoNuevo();
+  await app.db.saveProyecto(proyecto, true);
+  const id = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Atómico' });
+  const cantidad = app.trabajo.getActividad().length;
+  await app.db.transaccion(tx => tx.run(`CREATE TRIGGER fallar_estado BEFORE INSERT ON actividad
+    WHEN NEW.tipo='tablero_estado_operativo_cambiado' BEGIN SELECT RAISE(ABORT,'Fallo evento simulado'); END`));
+  await assert.rejects(app.trabajo.guardarTablero({ id, estado_operativo: 'en_pausa', motivo_estado: 'No publicar' }), /Fallo evento/);
+  assert.equal(app.trabajo.getTableros()[0].estado_operativo, 'en_curso');
+  assert.equal(app.trabajo.getActividad().length, cantidad);
+  await app.db.transaccion(tx => tx.run('DROP TRIGGER fallar_estado'));
+  const file = app.window.seleccion.file;
+  for (const fallo of ['fallo', 'falloCierre']) {
+    const bytes = Buffer.from(file.datos);
+    file[fallo] = true;
+    await assert.rejects(app.trabajo.guardarTablero({ id, estado_operativo: 'detenido', motivo_estado: 'No publicar' }), /espacio|cerrar/);
+    assert.equal(app.trabajo.getTableros()[0].estado_operativo, 'en_curso');
+    assert.equal(app.trabajo.getActividad().length, cantidad);
+    assert.deepEqual(Buffer.from(file.datos), bytes);
+    file[fallo] = false;
+  }
+  await app.trabajo.guardarTablero({ id, estado_operativo: 'en_pausa', motivo_estado: 'Reintento' });
+  assert.equal(app.trabajo.getActividad().length, cantidad + 1);
+  assert.equal(app.trabajo.getTableros()[0].estado_operativo, 'en_pausa');
 });
 
 test('FK y restricciones se aplican tras clonar/exportar y protegen relaciones', async () => {

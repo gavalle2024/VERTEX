@@ -6,6 +6,58 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 
 ## [Sin publicar] — 2026-12-04
 
+### Estado operativo de tableros
+- Indicador circular verde **En curso**, amarillo **En pausa** y rojo **Detenido**, acompañado de texto permanente en el catálogo y el encabezado del tablero. Los motivos de pausa/detención se muestran completos, escapados, con saltos de línea y ajuste de palabras largas, sin depender de hover. Se conservan ambos temas y el diseño móvil.
+- El editor existente incorpora estado y motivo; exige motivo no blanco para pausa/detención y conserva el borrador al alternar estados. Reanudar limpia el motivo únicamente al guardar. Cancelar/Escape y los errores conservan el comportamiento actual; el modal no se cierra ni pierde los valores ante fallos.
+- Esquema SQLite **5 → 6**: `tableros.estado_operativo TEXT NOT NULL DEFAULT 'en_curso'` y `motivo_estado TEXT NOT NULL DEFAULT ''`, con restricciones de valores y coherencia estado/motivo, incluidos espacios Unicode. Migración aditiva, transaccional e idempotente, con consentimiento y respaldo exacto mediante el flujo existente.
+- **Los tableros existentes se inicializan en En curso como valor técnico de migración, no como una evaluación de su situación real.** No se migró ninguna base productiva.
+- El estado es exclusivamente informativo: no cambia progreso, archivado, permisos, filtros o métricas ni bloquea tarjetas, listas o seguimiento.
+- Tablero y evento `tablero_estado_operativo_cambiado` se guardan en la misma transacción; los snapshots conservan nombre del tablero, estado y motivo anteriores/nuevos. Se reutilizan actor local, referencias y timestamps existentes. Los guardados sin cambios no registran eventos ni modifican `updated_at`; cambiar solo el motivo sí registra actividad.
+- Historial y actividad reciente del panel comparten el título de evento para identificar tableros sin inventar tarjetas. Se conserva el formato de Buenos Aires. El reporte semanal incluye **Estado operativo actual al momento de generar el reporte** y motivo actual, sin atribuirlos a todo el período.
+
+#### Archivos modificados
+| Archivo | Cambio |
+|---|---|
+| `js/migraciones.js` | Migración 6, reconocimiento/validación v5 y esquema vigente v6; DDL histórico intacto |
+| `js/trabajo.js` | Estados compartidos, validación, guardado e historial atómico |
+| `js/tableros.js` | Indicadores, motivos y edición en el diálogo único |
+| `index.html` | Contenedores del estado/motivo en el encabezado |
+| `css/styles.css` | Círculos, motivos multilínea, adaptación del título y campos condicionales |
+| `js/actividad.js` | Resumen operativo y título de evento reutilizable |
+| `js/dashboard.js` | Título correcto de eventos de tablero en actividad reciente; sin métricas nuevas |
+| `js/reporte-tablero.js` | Estado y motivo actuales en el documento compartido de vista previa/impresión |
+| `tests/db.test.cjs` | Tres pruebas nuevas de migración, integridad, transiciones y fallos; fixtures/versiones actualizados |
+| `tests/tableros.browser.js` | Prueba del flujo operativo completo |
+| `AGENTS.md` | Versión 6 e invariantes permanentes del estado informativo |
+| `docs/migraciones.md` | Campos, restricciones, migración y snapshots |
+| `docs/reporte-semanal.md` | Estado actual, validación y limitaciones de impresión |
+| `docs/cambios.md` | Funcionalidad, archivos y resultados |
+
+#### Validación con SQLite sintético
+| Prueba | Resultado | Observaciones |
+|---|---|---|
+| Suite Node completa | 113/113 aprobadas | Incluye migraciones históricas, respaldo/consentimiento, integridad, transacciones y reapertura |
+| Selección Node de estado operativo/migraciones/colores | 10/10 aprobadas | Datos anteriores, índices y FK conservados; rollback 5 → 6; restricciones SQL y errores write/close |
+| `probarEstadoOperativoTableros()` | 27/27 en 1280 px y 27/27 en 390 px | Ambos temas, motivos extensos, estados, validación, idempotencia, errores, historial, panel y documento de impresión; contraste de texto ≥ 4,5:1 |
+| `probarInterfazTableros()` | 81/81 | CRUD, listas, archivado/restauración, errores y acciones existentes |
+| `probarPresentacionTableros()` | 15/15 en escritorio y 15/15 a 390 px | Catálogo, acciones y disposición |
+| `probarFase5Tableros()` | 18/18 | Responsables, etiquetas y filtros |
+| `probarSeguimientoTarjeta()` | 31/31 | Seguimiento |
+| `probarFase6Seguimiento()` | 28/28 | Fechas, calendario e historial |
+| `probarEtiquetasVisiblesTarjetas()` | 10/10 | Etiquetas permanentes sin regresiones |
+| `probarFase7Dashboard()` | 28/28 | Panel y propagación explícita de errores de consulta |
+| `probarReporteSemanalYZonaHoraria()` | 22/22 | Impresión directa, vista previa y Buenos Aires |
+| `probarModalProyectos()` / `probarTemaVisualVertex()` | 13/13 y 6/6 | Regresión de modal y tema |
+| Teclado real y recarga | Aprobadas | Selector mediante teclado, guardar con Enter, cancelar con Escape; pausa, motivo y 10 eventos conservados tras recarga/reapertura desde bytes sintéticos |
+| `node --check` | Aprobado en los ocho JavaScript modificados | Seis módulos y dos archivos de pruebas |
+| `git diff --check` | Aprobado | Sin errores de espacios; Git advierte la conversión habitual LF/CRLF |
+
+La página de prueba interceptó IndexedDB antes del arranque para impedir restaurar handles reales. Ante una espera del CDN, las últimas ejecuciones interceptaron sus dos recursos sql.js con los mismos artefactos locales 1.10.2, sin modificar la aplicación ni la CSP. Los errores de validación/disco registrados en consola fueron los provocados y comprobados por las pruebas.
+
+La comprobación cuantitativa de contraste detectó que las reglas de la cabecera global aclaraban el texto operativo sobre el papel blanco del reporte, especialmente en tema oscuro. Se corrigió exclusivamente el estilo del nuevo estado/motivo y se repitieron las pruebas hasta superar 4,5:1 en ambos temas.
+
+Pendiente: comprobar selectores/permisos y el diálogo nativo «Guardar como PDF» en Chrome/Edge del entorno de destino; se verificaron los documentos de vista previa e impresión con `window.print()` interceptado, no una nueva salida PDF binaria. No se usó ni modificó la base productiva. Sin dependencias nuevas, commit o push.
+
 ### Reorganización de la sección Proyectos
 - La vista principal de Proyectos ahora presenta su encabezado, el listado existente y el botón «+ Nuevo proyecto»; se preservan filtros, exportaciones y acciones por proyecto.
 - La ficha existente se reutiliza dentro de un modal para crear y editar. Conserva campos, valores predeterminados y validaciones; Guardar mantiene la persistencia actual y refresca el listado. Cancelar, cerrar y Escape descartan la ficha sin guardar.

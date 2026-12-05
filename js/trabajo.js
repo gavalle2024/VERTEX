@@ -9,6 +9,7 @@
   const AHORA = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
   const TIPOS_SEGUIMIENTO = ['Solicitud', 'Tarea pendiente', 'Realizado', 'Novedad'];
   const ESTADOS_SEGUIMIENTO = ['Pendiente', 'En curso', 'Realizado', 'Cancelado'];
+  const ESTADOS_OPERATIVOS = { en_curso: 'En curso', en_pausa: 'En pausa', detenido: 'Detenido' };
 
   function _texto(valor, campo, limite, obligatorio = false) {
     if (typeof valor !== 'string' || valor.length > limite || (obligatorio && !valor.trim())) {
@@ -179,14 +180,18 @@
   function guardarTablero(entrada) {
     return PSA.DB.transaccion(tx => {
       const { fila, anterior, cambios } = _guardar(tx, 'tableros', entrada,
-        ['proyecto_id', 'nombre', 'descripcion'], (p, previo) => {
+        ['proyecto_id', 'nombre', 'descripcion', 'estado_operativo', 'motivo_estado'], (p, previo) => {
           if (previo && p.proyecto_id !== previo.proyecto_id) throw new Error('No se puede trasladar un tablero a otro proyecto.');
           _activo(_registro(tx, 'proyectos', p.proyecto_id));
           if (previo) _activo(previo);
+          const estado = _opcion(p.estado_operativo === undefined ? 'en_curso' : p.estado_operativo,
+            Object.keys(ESTADOS_OPERATIVOS), 'estado operativo');
           return {
             proyecto_id: p.proyecto_id,
             nombre: _texto(p.nombre, 'nombre', 200, true),
-            descripcion: _texto(p.descripcion ?? '', 'descripción', 10000)
+            descripcion: _texto(p.descripcion ?? '', 'descripción', 10000),
+            estado_operativo: estado,
+            motivo_estado: estado === 'en_curso' ? '' : _texto(p.motivo_estado ?? '', 'motivo del estado', 10000, true)
           };
         });
       const contexto = _contexto(tx, 'tableros', fila);
@@ -196,8 +201,16 @@
             [PSA.genId(), fila.id, nombre, CATEGORIAS[posicion], posicion]);
         });
       }
-      if (!anterior || cambios.length) {
+      if (!anterior || cambios.some(campo => ['proyecto_id', 'nombre', 'descripcion'].includes(campo))) {
         _evento(tx, contexto, anterior ? 'tablero_modificado' : 'tablero_creado', fila.nombre);
+      }
+      if ((anterior && cambios.some(campo => ['estado_operativo', 'motivo_estado'].includes(campo))) ||
+          (!anterior && fila.estado_operativo !== 'en_curso')) {
+        _evento(tx, contexto, 'tablero_estado_operativo_cambiado', JSON.stringify({
+          tablero_nombre: fila.nombre,
+          anterior: anterior ? { estado_operativo: anterior.estado_operativo, motivo_estado: anterior.motivo_estado } : null,
+          actual: { estado_operativo: fila.estado_operativo, motivo_estado: fila.motivo_estado }
+        }));
       }
       return fila.id;
     });
@@ -615,7 +628,7 @@
 
   PSA.Trabajo = {
     TIPOS_SEGUIMIENTO, ESTADOS_SEGUIMIENTO, guardarSeguimiento, eliminarSeguimiento, getSeguimiento,
-    PRIORIDADES, CATEGORIAS, guardarResponsable, asignarResponsableProyecto, guardarTablero, guardarLista, guardarEtiqueta,
+    PRIORIDADES, CATEGORIAS, ESTADOS_OPERATIVOS, guardarResponsable, asignarResponsableProyecto, guardarTablero, guardarLista, guardarEtiqueta,
     guardarTarjeta, archivar, reordenarListas, moverTarjeta, moverTarjetas,
     getResponsables() { return PSA.DB.consultar('SELECT * FROM responsables ORDER BY nombre,id'); },
     getTableros() { return PSA.DB.consultar('SELECT * FROM tableros ORDER BY created_at,id'); },

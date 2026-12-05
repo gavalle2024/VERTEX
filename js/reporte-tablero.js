@@ -242,6 +242,10 @@
       <p class="report-brand">VERTEX · Gestión de proyectos</p>
       <h1>Reporte semanal de tablero</h1>
       <p class="report-subtitle">${e(tituloProyecto)} · ${e(tablero.nombre)}</p>
+      <p class="report-state"><strong>Estado operativo actual al momento de generar el reporte:</strong>
+        ${e(PSA.Trabajo.ESTADOS_OPERATIVOS[tablero.estado_operativo])}</p>
+      ${tablero.estado_operativo !== 'en_curso'
+        ? `<p class="report-copy report-state"><strong>Motivo actual:</strong> ${e(tablero.motivo_estado)}</p>` : ''}
       <p><strong>Período:</strong> ${e(PSA.formatFecha(periodo.desde))} al ${e(PSA.formatFecha(periodo.hasta))}</p>
       <p><strong>Zona horaria:</strong> America/Argentina/Buenos_Aires · <strong>Generado:</strong> ${e(generado)}</p>
     </header>

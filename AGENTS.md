@@ -70,7 +70,7 @@ Todo el código usa el objeto global `window.PSA` para evitar colisiones:
 | Símbolo | Definido en | Descripción |
 |---------|-------------|-------------|
 | `PSA.DB` | `js/db.js` | API de base de datos (SQLite + FSA; configuración en IndexedDB) |
-| `PSA.Esquema` | `js/migraciones.js` | Esquema 5 y migraciones versionadas 0 → 1 → 2 → 3 → 4 → 5 |
+| `PSA.Esquema` | `js/migraciones.js` | Esquema 6 y migraciones versionadas 0 → 1 → 2 → 3 → 4 → 5 → 6 |
 | `PSA.Trabajo` | `js/trabajo.js` | Entidades relacionales, archivo, asignaciones, orden y actividad |
 | `PSA.gestionarConexionDB(elegirCarpeta)` | `js/app.js` | Selecciona carpeta o reconecta la base (requiere gesto del usuario) |
 | `PSA.Proyectos` | `js/proyectos.js` | CRUD + renderizado de proyectos |
@@ -158,7 +158,7 @@ El orden en `index.html` es crítico:
 
 ## Modelo de datos
 
-El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión `PRAGMA user_version=5`. Ver `docs/migraciones.md` para las tablas y sus relaciones. Campos históricos de `proyectos`, que se conservan:
+El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión `PRAGMA user_version=6`. Ver `docs/migraciones.md` para las tablas y sus relaciones. Campos históricos de `proyectos`, que se conservan:
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
@@ -178,6 +178,8 @@ El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión 
 | `observaciones` | TEXT | Notas adicionales |
 
 Campos nuevos de proyectos: `descripcion`, `prioridad`, `archivado`, `responsable_id`. El formulario histórico aún no los expone. No vincular responsables por similitud de nombres ni reinterpretar avance manual como progreso calculado.
+
+`tableros.estado_operativo` (`en_curso`, `en_pausa`, `detenido`) es informativo e independiente del archivado y las tarjetas: no bloquear operaciones por este estado. Pausa y detención exigen `motivo_estado`; reanudar lo limpia. Guardar estado y snapshots de motivos en `actividad` dentro de la misma transacción; no registrar guardados idénticos. La migración 5 → 6 inicializa En curso como valor técnico, sin evaluar la situación real.
 
 La fase 5 administra responsables y etiquetas locales, con desactivación lógica; `tarjeta_responsables` y `tarjeta_etiquetas` conservan relaciones M:N. La migración 1 → 2 copia las asignaciones históricas de `tarjetas.responsable_id`. La UI presenta Crítica usando el valor SQLite compatible `Urgente`; no recrear ni migrar tarjetas por este alias.
 
@@ -212,7 +214,7 @@ El panel fase 7 es de lectura y no modifica el esquema. Filtra entidades archiva
 - Las fases 2 a 8 están implementadas; Mis tareas, historial visual ampliado de proyectos y soporte táctil siguen pendientes. El panel, calendario e historial básico están disponibles en la navegación.
 
 - No hay fallback a localStorage ni migración automática de proyectos antiguos.
-- Las migraciones de esquema SQLite hasta 5 requieren consentimiento y respaldo para archivos existentes. No confundirlas con migración de formatos localStorage.
+- Las migraciones de esquema SQLite hasta 6 requieren consentimiento y respaldo para archivos existentes. No confundirlas con migración de formatos localStorage.
 - Se restauran los handles de archivo anteriores y los nuevos registros `{archivo, carpeta}`.
 - Cambiar de carpeta abre su base: no mueve ni fusiona proyectos. Crear una base vacía requiere confirmación.
 - Si falla el selector, la carga o la escritura, conservar los datos confirmados y permitir reintentar. Informar errores de IndexedDB: la conexión actual puede funcionar aunque no se recuerde su ubicación.

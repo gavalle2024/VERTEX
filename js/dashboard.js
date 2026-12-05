@@ -274,11 +274,11 @@
       const filas = eventos.map(evento => {
         const tarjeta = tarjetas.find(fila => fila.id === evento.tarjeta_id);
         const tablero = tableros.find(fila => fila.id === evento.tablero_id);
-        const titulo = evento.tarjeta_titulo || tarjeta?.titulo || 'Tarjeta no disponible';
+        const titulo = PSA.Actividad.tituloEvento(evento, tablero, tarjeta);
         return `<li class="dashboard-activity-item">
           <div><strong>${escape(titulo)}</strong>
             <time datetime="${escape(evento.created_at)}">${escape(PSA.formatFechaHora(evento.created_at))}</time></div>
-          <p>${escape(PSA.Actividad.resumir(evento))}</p>
+          <p class="activity-detail">${escape(PSA.Actividad.resumir(evento))}</p>
           <p class="work-meta">${escape(tablero?.nombre || 'Tablero no disponible')}</p>
           ${tarjeta ? `<button type="button" class="btn btn-ghost btn-sm"
             data-dashboard-card-id="${escape(tarjeta.id)}">Abrir tarjeta</button>` :

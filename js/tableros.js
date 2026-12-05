@@ -337,6 +337,11 @@
     </article>`;
   }
 
+  function _indicadorEstado(tablero) {
+    return `<span class="board-state board-state-${e(tablero.estado_operativo)}">
+      <span class="board-state-dot" aria-hidden="true"></span>${e(PSA.Trabajo.ESTADOS_OPERATIVOS[tablero.estado_operativo])}</span>`;
+  }
+
   function _renderDetalle() {
     const tablero = _tablero();
     $('tablero-detalle').classList.toggle('hidden', !tablero);
@@ -351,6 +356,10 @@
     const bloqueado = _bloqueado(tablero);
     $('tablero-proyecto').textContent = 'Proyecto: ' + (proyecto ? proyecto.nombre : 'No disponible');
     $('tablero-titulo').textContent = tablero.nombre;
+    $('tablero-estado-operativo').innerHTML = _indicadorEstado(tablero);
+    $('tablero-motivo-estado').hidden = tablero.estado_operativo === 'en_curso';
+    $('tablero-motivo-estado').textContent = tablero.estado_operativo === 'en_curso'
+      ? '' : 'Motivo: ' + tablero.motivo_estado;
     $('tablero-fechas').textContent = 'Creado: ' + PSA.formatFechaHora(tablero.created_at) +
       ' · Modificado: ' + PSA.formatFechaHora(tablero.updated_at);
     $('tablero-aviso').textContent = bloqueado
@@ -869,7 +878,7 @@
               aria-label="Consultar descripción de ${e(t.nombre)}" title="Consultar descripción"
               aria-controls="tablero-ficha" aria-expanded="false">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
-            </button></div>
+            </button>${_indicadorEstado(t)}</div>
           <div class="actions board-preview-actions">
             ${_botonTablero('Abrir tablero', 'abrir', t.id,
               '<path d="M3 7V5h6l2 2h10v3M3 7v13h15l3-10H7l-4 10"/>', PSA.DB.ocupado)}
@@ -878,7 +887,9 @@
             ${_botonTablero(t.archivado ? 'Restaurar tablero' : 'Archivar tablero', 'archivo-tablero', t.id,
               '<path d="M4 8h16v12H4V8Zm-1-4h18v4H3V4Zm6 8h6"/>',
               !proyecto || !!proyecto.archivado || PSA.DB.ocupado)}
-          </div></div><p>Proyecto: ${e(proyecto ? proyecto.nombre : 'No disponible')}</p></article>`;
+          </div></div>${t.estado_operativo !== 'en_curso'
+            ? `<p class="board-state-reason"><strong>Motivo:</strong> ${e(t.motivo_estado)}</p>` : ''}
+          <p>Proyecto: ${e(proyecto ? proyecto.nombre : 'No disponible')}</p></article>`;
       }).join('') || '<p class="empty">No hay tableros para esta selección. Cree uno asociado a un proyecto activo o incluya los archivados.</p>';
       document.querySelector('[data-accion="nuevo-tablero"]').disabled = !proyectos.some(p => !p.archivado) || PSA.DB.ocupado;
       if (!proyectos.length) $('tableros-catalogo').innerHTML = '<p class="empty">Primero cree un proyecto en la sección Proyectos. Luego podrá asociarle un tablero.</p>';
@@ -997,7 +1008,10 @@
         campos = `<label>Proyecto<select name="proyecto_id" required${id ? ' disabled' : ''}>
           <option value="">Seleccione un proyecto</option>${_opciones(proyectos, proyectoId)}</select></label>` +
           _campo('nombre', 'Nombre', fila.nombre, 'required maxlength="200"') +
-          _campo('descripcion', 'Descripción', fila.descripcion, '', 'textarea');
+          _campo('descripcion', 'Descripción', fila.descripcion, '', 'textarea') +
+          `<label>Estado operativo<select name="estado_operativo" required>${Object.entries(PSA.Trabajo.ESTADOS_OPERATIVOS)
+            .map(([valor, nombre]) => `<option value="${valor}"${valor === (fila.estado_operativo || 'en_curso') ? ' selected' : ''}>${nombre}</option>`).join('')}</select></label>` +
+          _campo('motivo_estado', 'Motivo del estado', fila.motivo_estado, '', 'textarea');
         contexto = 'El tablero se asociará a un proyecto real. Su proyecto no puede cambiarse al editar.';
       } else if (tipo === 'lista') {
         if (!tablero) throw new Error('Abra primero un tablero.');
@@ -1066,6 +1080,7 @@
       $('trabajo-dialog-campos').innerHTML = campos;
       $('trabajo-dialog-error').textContent = '';
       $('trabajo-dialog-estado').textContent = '';
+      _actualizarMotivoEstado();
       actualizarEstado();
       formularioInicial = _instantanea();
       dialog().showModal();
@@ -1073,6 +1088,15 @@
       console.error('[PSA.Tableros] Error al abrir editor:', error);
       PSA.toast(error.message, 'error');
     }
+  }
+
+  function _actualizarMotivoEstado() {
+    if (!editor || editor.tipo !== 'tablero') return;
+    const form = $('trabajo-form');
+    const motivo = form.elements.namedItem('motivo_estado');
+    const requerido = form.elements.namedItem('estado_operativo').value !== 'en_curso';
+    motivo.closest('label').hidden = !requerido;
+    motivo.required = requerido;
   }
 
   function actualizarEstado() {
@@ -1368,6 +1392,7 @@
     $('ver-responsables-inactivos').addEventListener('change', render);
     $('ver-etiquetas-inactivas').addEventListener('change', render);
     $('trabajo-form').addEventListener('change', event => {
+      if (event.target.name === 'estado_operativo') _actualizarMotivoEstado();
       if (editor?.tipo === 'color-lista' && event.target.name === 'color') {
         $('trabajo-form').elements.namedItem('predeterminado').checked = false;
         return;

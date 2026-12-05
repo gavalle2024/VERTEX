@@ -375,7 +375,11 @@
             <div id="tableros-catalogo" class="board-catalog"></div>
             <div id="tablero-detalle" class="hidden">
               <p id="tablero-proyecto"></p>
-              <h2 id="tablero-titulo" tabindex="-1"></h2>
+              <div class="board-detail-heading">
+                <h2 id="tablero-titulo" tabindex="-1"></h2>
+                <span id="tablero-estado-operativo"></span>
+              </div>
+              <p id="tablero-motivo-estado" class="board-state-reason" hidden></p>
               <p id="tablero-fechas" class="work-meta"></p>
               <div class="filters no-print" aria-label="Búsqueda y filtros de tarjetas">
                 <label>Buscar por título o descripción

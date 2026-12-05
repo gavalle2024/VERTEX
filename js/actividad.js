@@ -20,6 +20,7 @@
   }
 
   function _categoria(tipo) {
+    if (tipo === 'tablero_estado_operativo_cambiado') return { clase: 'state', texto: 'Estado operativo' };
     if (tipo === 'tarjeta_creada') return { clase: 'creation', texto: 'Creación' };
     if (tipo.startsWith('responsable_') || tipo.startsWith('etiqueta_')) {
       return { clase: 'assignment', texto: 'Asignación' };
@@ -37,6 +38,17 @@
   function _textoEvento(evento) {
     const datos = _datos(evento);
     const tipo = evento.tipo;
+    if (tipo === 'tablero_estado_operativo_cambiado' && datos) {
+      const estados = PSA.Trabajo.ESTADOS_OPERATIVOS;
+      const anterior = datos.anterior;
+      const actual = datos.actual;
+      if (anterior && anterior.estado_operativo === actual.estado_operativo) {
+        return `Se modificó el motivo del estado ${estados[actual.estado_operativo]}.\nMotivo anterior: ${anterior.motivo_estado}\nMotivo nuevo: ${actual.motivo_estado}`;
+      }
+      return `Estado operativo: ${anterior ? estados[anterior.estado_operativo] + ' → ' : ''}${estados[actual.estado_operativo]}.` +
+        (actual.motivo_estado ? '\nMotivo: ' + actual.motivo_estado : '') +
+        (anterior && anterior.motivo_estado ? '\nMotivo anterior: ' + anterior.motivo_estado : '');
+    }
     if (tipo === 'seguimiento_creado') return 'Se creó un registro de seguimiento.';
     if (tipo === 'seguimiento_modificado') return 'Se modificó un registro de seguimiento.';
     if (tipo === 'seguimiento_eliminado') return 'Se eliminó un registro de seguimiento; se conserva su auditoría.';
@@ -63,6 +75,13 @@
     return evento.detalle;
   }
 
+  function tituloEvento(evento, tablero, tarjeta) {
+    if (evento.tarjeta_id) return evento.tarjeta_titulo || tarjeta?.titulo || 'Tarjeta eliminada o no disponible';
+    return evento.tablero_id
+      ? 'Tablero: ' + (_datos(evento)?.tablero_nombre || tablero?.nombre || 'No disponible')
+      : 'Actividad del proyecto';
+  }
+
   function _actualizarTableros() {
     const select = $('actividad-tablero');
     const seleccionado = tableroId || select.value;
@@ -83,13 +102,14 @@
     const tableros = PSA.Trabajo.getTableros();
     const filas = eventos.map(evento => {
       const tarjeta = tarjetas.find(fila => fila.id === evento.tarjeta_id);
-      const titulo = evento.tarjeta_titulo || (tarjeta && tarjeta.titulo) || 'Tarjeta eliminada o no disponible';
+      const tablero = tableros.find(fila => fila.id === evento.tablero_id);
+      const titulo = tituloEvento(evento, tablero, tarjeta);
       const categoria = _categoria(evento.tipo);
       return `<li class="activity-item activity-${categoria.clase}">
         <div class="activity-heading"><strong>${escape(titulo)}</strong>
           <time datetime="${escape(evento.created_at)}">${escape(PSA.formatFechaHora(evento.created_at))}</time></div>
         <span class="activity-type">${categoria.texto}</span>
-        <p>${escape(_textoEvento(evento))}</p>
+        <p class="activity-detail">${escape(_textoEvento(evento))}</p>
         <p class="work-meta">${escape(evento.actor || 'Actividad local')}${
           evento.tablero_id ? ' · Tablero: ' + escape(tableros
             .find(tablero => tablero.id === evento.tablero_id)?.nombre || 'No disponible') : ''
@@ -190,5 +210,5 @@
     render();
   });
 
-  PSA.Actividad = { render, mostrarTarjeta, mostrarTablero, reiniciar, resumir: _textoEvento };
+  PSA.Actividad = { render, mostrarTarjeta, mostrarTablero, reiniciar, resumir: _textoEvento, tituloEvento };
 })();

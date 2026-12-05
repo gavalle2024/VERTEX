@@ -192,6 +192,185 @@ window.probarModalProyectos = async function () {
   return { resultados };
 };
 
+window.probarEstadoOperativoTableros = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  const luminancia = color => color.match(/[\d.]+/g).slice(0, 3).map(valor => {
+    const canal = Number(valor) / 255;
+    return canal <= .04045 ? canal / 12.92 : ((canal + .055) / 1.055) ** 2.4;
+  }).reduce((suma, canal, i) => suma + canal * [.2126, .7152, .0722][i], 0);
+  const contraste = (texto, fondo) => {
+    const a = luminancia(texto);
+    const b = luminancia(fondo);
+    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+  };
+  await prepararPruebaTableros();
+  document.getElementById('p-nombre').value = 'Proyecto operativo sintético';
+  document.getElementById('p-responsable').value = 'Responsable local';
+  document.getElementById('p-inicio').value = '2026-12-01';
+  await PSA.Proyectos.guardarProyecto();
+  const proyecto = PSA.DB.getProyectos()[0];
+  const id = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Tablero operativo <b>texto</b>' });
+  PSA.Tableros.abrirProyecto(proyecto.id);
+  document.querySelector(`[data-accion="abrir"][data-id="${id}"]`).click();
+  const $ = selector => document.querySelector(selector);
+  const actual = () => PSA.Trabajo.getTableros().find(t => t.id === id);
+  const eventos = () => PSA.Trabajo.getActividad({ tableroId: id }).filter(e => e.tipo === 'tablero_estado_operativo_cambiado');
+  const abrir = () => $('[data-accion="editar-tablero-actual"]').click();
+  const campo = nombre => $('#trabajo-form').elements.namedItem(nombre);
+  const colores = new Set([getComputedStyle($('.board-state-dot')).backgroundColor]);
+  const estado = valor => {
+    campo('estado_operativo').value = valor;
+    campo('estado_operativo').dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const guardar = async () => {
+    $('#trabajo-form').requestSubmit();
+    for (let intento = 0; intento < 200; intento++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      if (!PSA.DB.ocupado) return;
+    }
+    throw new Error('La escritura del tablero no terminó.');
+  };
+  check($('.board-preview .board-state').textContent.trim() === 'En curso' &&
+    $('#tablero-estado-operativo').textContent.trim() === 'En curso' &&
+    $('#tablero-motivo-estado').hidden && !$('.board-preview .board-state-reason'),
+  'Estado predeterminado visible en listado y encabezado, sin motivo vacío');
+  check($('.board-state-dot').getAttribute('aria-hidden') === 'true',
+    'Círculo decorativo acompañado de texto accesible');
+  abrir();
+  check(campo('estado_operativo').value === 'en_curso' &&
+    getComputedStyle(campo('motivo_estado').closest('label')).display === 'none',
+  'Editor existente carga el estado actual y oculta el motivo En curso');
+  estado('en_pausa');
+  check(campo('motivo_estado').required && !campo('motivo_estado').closest('label').hidden,
+    'Pausar muestra el motivo obligatorio');
+  await guardar();
+  check($('#trabajo-dialog').open && actual().estado_operativo === 'en_curso' && eventos().length === 0,
+    'Motivo vacío no confirma cambios ni cierra el editor');
+  campo('motivo_estado').value = ' \t\n ';
+  await guardar();
+  check($('#trabajo-dialog-error').textContent.includes('motivo') && $('#trabajo-dialog').open &&
+    campo('motivo_estado').value === ' \t\n ', 'Espacios solos muestran error y conservan la ficha');
+  const motivo = 'Pendiente de autorización <img src=x onerror=alert(1)>\n' + 'MotivoExtenso'.repeat(35);
+  campo('motivo_estado').value = motivo;
+  estado('detenido');
+  estado('en_curso');
+  estado('en_pausa');
+  check(campo('motivo_estado').value === motivo, 'Cambiar estados conserva el borrador del motivo');
+  await guardar();
+  check(!$('#trabajo-dialog').open && actual().estado_operativo === 'en_pausa' && actual().motivo_estado === motivo,
+    'Pausar confirma estado y motivo y cierra después de persistir');
+  colores.add(getComputedStyle($('.board-state-dot')).backgroundColor);
+  check($('.board-preview .board-state-reason').textContent.includes(motivo) &&
+    $('#tablero-motivo-estado').textContent === 'Motivo: ' + motivo &&
+    !$('.board-preview img') && !$('#tablero-motivo-estado img'),
+  'Listado y encabezado muestran el motivo completo, multilínea y escapado');
+  const temaAnterior = document.documentElement.dataset.theme;
+  for (const tema of ['light', 'dark']) {
+    PSA.Tema.aplicar(tema, false);
+    const motivoDOM = $('.board-preview .board-state-reason');
+    const rect = motivoDOM.getBoundingClientRect();
+    check(getComputedStyle(motivoDOM).whiteSpace === 'pre-wrap' &&
+      motivoDOM.scrollWidth <= motivoDOM.clientWidth + 1 && rect.right <= innerWidth &&
+      getComputedStyle($('.board-state-dot')).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+      contraste(getComputedStyle(motivoDOM).color, getComputedStyle($('.board-preview')).backgroundColor) >= 4.5 &&
+      contraste(getComputedStyle($('.board-state')).color, getComputedStyle($('.board-preview')).backgroundColor) >= 4.5,
+    'Motivo extenso y círculo legibles sin desbordamiento en tema ' + tema);
+  }
+  PSA.Tema.aplicar(temaAnterior, false);
+  abrir();
+  const cantidad = PSA.Trabajo.getActividad().length;
+  await guardar();
+  check(PSA.Trabajo.getActividad().length === cantidad, 'Guardar sin cambios no registra actividad');
+  abrir();
+  campo('motivo_estado').value = 'Motivo actualizado';
+  await guardar();
+  const cambio = JSON.parse(eventos()[0].detalle);
+  check(cambio.anterior.motivo_estado === motivo && cambio.actual.motivo_estado === 'Motivo actualizado',
+    'Cambiar solo el motivo conserva anterior y nuevo en el historial');
+  abrir();
+  estado('detenido');
+  campo('motivo_estado').value = 'Recursos no disponibles';
+  for (const fallo of ['fallo', 'falloCierre']) {
+    const cantidadAntes = eventos().length;
+    window.__archivoPruebaTableros[fallo] = true;
+    await guardar();
+    check($('#trabajo-dialog').open && campo('motivo_estado').value === 'Recursos no disponibles' &&
+      campo('estado_operativo').value === 'detenido' && actual().estado_operativo === 'en_pausa' &&
+      eventos().length === cantidadAntes && $('#trabajo-dialog-error').textContent.includes('No se guardó'),
+    'Error de ' + fallo + ' conserva formulario, estado y actividad confirmados');
+    window.__archivoPruebaTableros[fallo] = false;
+  }
+  await guardar();
+  check(actual().estado_operativo === 'detenido' && !$('#trabajo-dialog').open &&
+    $('.board-preview .board-state').textContent.trim() === 'Detenido',
+  'Reintento permite confirmar Detenido');
+  colores.add(getComputedStyle($('.board-state-dot')).backgroundColor);
+  check(colores.size === 3, 'Los tres estados tienen círculos de colores diferentes');
+  const listas = PSA.Trabajo.getListas(id);
+  const tarjetaId = await PSA.Trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Editable detenida' });
+  await PSA.Trabajo.moverTarjeta(tarjetaId, listas[1].id, 0);
+  PSA.renderTodo();
+  check(!$('[data-accion="editar-tablero-actual"]').disabled &&
+    !$(`[data-accion="nueva-tarjeta"][data-id="${listas[0].id}"]`).disabled &&
+    PSA.Trabajo.getTarjetas().find(t => t.id === tarjetaId).lista_id === listas[1].id,
+  'Detenido no bloquea la edición, creación ni movimiento de tarjetas');
+  await PSA.Trabajo.archivar('tablero', id, true);
+  await PSA.Trabajo.archivar('tablero', id, false);
+  check(actual().estado_operativo === 'detenido', 'Archivado y restauración conservan el estado operativo');
+  PSA.renderTodo();
+  PSA.Actividad.mostrarTablero(id);
+  const item = Array.from(document.querySelectorAll('.activity-item')).find(nodo => nodo.textContent.includes('Estado operativo:'));
+  check(item && item.querySelector('strong').textContent.includes('Tablero: Tablero operativo') &&
+    !item.textContent.includes('Tarjeta eliminada') && !item.querySelector('.activity-open-card'),
+  'Actividad identifica el tablero y no inventa una tarjeta para el evento');
+  const evento = eventos()[0];
+  PSA.Dashboard.render();
+  check($('#dash-actividad-reciente strong').textContent.startsWith('Tablero: '),
+    'Actividad reciente del panel también identifica el evento como tablero');
+  check(PSA.Actividad.resumir(evento).includes('En pausa → Detenido') &&
+    PSA.Actividad.resumir(evento).includes('Motivo anterior: Motivo actualizado') &&
+    item.querySelector('time').textContent === PSA.formatFechaHora(evento.created_at),
+  'Resumen conserva motivos y utiliza el formato horario compartido de Buenos Aires');
+  PSA.ReporteTablero.abrir(id);
+  $('#reporte-vista-previa').click();
+  check($('#reporte-documento').textContent.includes('Estado operativo actual al momento de generar el reporte:') &&
+    $('#reporte-documento').textContent.includes('Detenido') &&
+    $('#reporte-documento').textContent.includes('Motivo actual: Recursos no disponibles'),
+  'Reporte muestra estado y motivo actuales, diferenciados del período');
+  for (const tema of ['light', 'dark']) {
+    PSA.Tema.aplicar(tema, false);
+    check(Array.from(document.querySelectorAll('#reporte-documento .report-state')).every(nodo =>
+      contraste(getComputedStyle(nodo).color, getComputedStyle($('#reporte-documento')).backgroundColor) >= 4.5),
+    'Estado y motivo del reporte mantienen contraste mínimo 4,5:1 en tema ' + tema);
+  }
+  PSA.Tema.aplicar(temaAnterior, false);
+  let impresiones = 0;
+  const printOriginal = window.print;
+  window.print = () => { impresiones++; };
+  try {
+    $('#reporte-pdf').click();
+    check(impresiones === 1 && $('#reporte-documento-impresion').textContent.includes('Recursos no disponibles'),
+      'Documento de impresión conserva el estado y motivo del reporte');
+  } finally {
+    window.print = printOriginal;
+    window.dispatchEvent(new Event('afterprint'));
+  }
+  $('#reporte-cerrar').click();
+  PSA.Tableros.abrirProyecto(proyecto.id);
+  document.querySelector(`[data-accion="abrir"][data-id="${id}"]`).click();
+  abrir();
+  estado('en_curso');
+  await guardar();
+  check(actual().motivo_estado === '' && $('#tablero-motivo-estado').hidden &&
+    !$('.board-preview .board-state-reason') && JSON.parse(eventos()[0].detalle).anterior.motivo_estado === 'Recursos no disponibles',
+  'Reanudar limpia el motivo visible y preserva el anterior en el historial');
+  return { resultados, tableroId: id };
+};
+
 window.probarPresentacionTableros = async function () {
   const resultados = [];
   const check = (valor, nombre) => {

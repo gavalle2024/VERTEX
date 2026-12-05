@@ -745,8 +745,18 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
 }
 .board-preview h3, .kanban-list h3 { margin: 0 0 8px; color: var(--navy); font-size: 16px; }
 .board-preview-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.board-preview-name { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 auto; }
-.board-preview-name h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-preview-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; flex: 1 1 auto; }
+.board-preview-name h3 { margin: 0; min-width: 0; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-detail-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
+.board-detail-heading h2 { min-width: 0; overflow-wrap: anywhere; }
+.board-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.board-state-dot { width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; border: 1px solid currentColor; }
+.board-state-en_curso .board-state-dot { background: var(--green); }
+.board-state-en_pausa .board-state-dot { background: var(--gold); }
+.board-state-detenido .board-state-dot { background: var(--red); }
+.board-state-reason { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+#trabajo-dialog label[hidden] { display: none; }
+.activity-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-info-button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 3px; border: 0; border-radius: 4px; background: transparent; color: var(--text-strong); cursor: pointer; }
 .board-info-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .board-info-button:hover { background: var(--surface-muted); }
@@ -1144,6 +1154,7 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
 .report-header { display: block; padding: 0 0 12px; border-bottom: 2px solid var(--report-accent); color: var(--report-ink); background: transparent; }
 .report-header .report-brand { color: var(--report-muted); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .report-header .report-subtitle { color: var(--report-muted); font-size: 15px; font-weight: 700; }
+.report-document .report-header .report-state { color: var(--report-ink); }
 .report-section { margin-top: 18px; }
 .report-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .report-metrics div { min-width: 0; padding: 9px; border: 1px solid var(--report-border); border-radius: 5px; background: var(--report-soft); }
