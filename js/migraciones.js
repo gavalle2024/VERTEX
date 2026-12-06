@@ -1,7 +1,7 @@
 'use strict';
 
 (function () {
-  const VERSION = 6;
+  const VERSION = 7;
   const CAMPOS_LEGACY = [
     'id', 'nombre', 'responsable', 'division', 'inicio', 'meta', 'fin', 'estado',
     'avance', 'implementacion', 'cumplimiento', 'objetivo', 'resultado', 'observaciones',
@@ -145,6 +145,9 @@
           length(trim(motivo_estado, char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,
             8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0));
   `;
+  const MIGRACION_7 = `
+    ALTER TABLE proyectos ADD COLUMN tecnologias_principales TEXT NOT NULL DEFAULT '';
+  `;
   const COLUMNAS_V1 = {
     proyectos: [...CAMPOS_LEGACY, 'descripcion', 'prioridad', 'archivado', 'responsable_id'],
     responsables: ['id', 'nombre', 'archivado', 'created_at', 'updated_at'],
@@ -170,7 +173,8 @@
     seguimiento_tarjeta: ['id', 'tarjeta_id', 'clave_creacion', 'fecha', 'tipo', 'descripcion', 'estado', 'vencimiento', 'created_at', 'updated_at']
   };
   const COLUMNAS_V5 = { ...COLUMNAS_V4, listas: [...COLUMNAS_V1.listas, 'color'] };
-  const COLUMNAS = { ...COLUMNAS_V5, tableros: [...COLUMNAS_V1.tableros, 'estado_operativo', 'motivo_estado'] };
+  const COLUMNAS_V6 = { ...COLUMNAS_V5, tableros: [...COLUMNAS_V1.tableros, 'estado_operativo', 'motivo_estado'] };
+  const COLUMNAS = { ...COLUMNAS_V6, proyectos: [...COLUMNAS_V1.proyectos, 'tecnologias_principales'] };
   const INDICES_V1 = [
     'idx_proyectos_responsable', 'idx_tableros_proyecto', 'idx_listas_tablero',
     'idx_tarjetas_lista', 'idx_tarjetas_responsable', 'idx_tarjetas_vencimiento',
@@ -265,6 +269,10 @@
     _validarVersion(db, 5, COLUMNAS_V5, INDICES, RELACIONES);
   }
 
+  function validarV6(db) {
+    _validarVersion(db, 6, COLUMNAS_V6, INDICES, RELACIONES);
+  }
+
   function validar(db) {
     _validarVersion(db, VERSION, COLUMNAS, INDICES, RELACIONES);
   }
@@ -302,6 +310,10 @@
       validarV5(db);
       return true;
     }
+    if (actual === 6) {
+      validarV6(db);
+      return true;
+    }
     validar(db);
     return false;
   }
@@ -315,6 +327,7 @@
     else if (actual === 3) validarV3(db);
     else if (actual === 4) validarV4(db);
     else if (actual === 5) validarV5(db);
+    else if (actual === 6) validarV6(db);
     else throw new Error('No existe una migración para esta versión.');
     const original = actual === 0 ? db.exec(`SELECT ${CAMPOS_LEGACY.join(',')} FROM proyectos ORDER BY id`) : null;
     db.run('BEGIN IMMEDIATE');
@@ -348,8 +361,13 @@
         db.run('PRAGMA user_version=5');
         validarV5(db);
       }
-      db.run(MIGRACION_6);
-      db.run('PRAGMA user_version=6');
+      if (actual < 6) {
+        db.run(MIGRACION_6);
+        db.run('PRAGMA user_version=6');
+        validarV6(db);
+      }
+      db.run(MIGRACION_7);
+      db.run('PRAGMA user_version=7');
       validar(db);
       db.run('COMMIT');
     } catch (e) {
@@ -359,5 +377,5 @@
   }
 
   window.PSA = window.PSA || {};
-  window.PSA.Esquema = { VERSION, preparar, migrar, validar, validarV1, validarV2, validarV3, validarV4, validarV5 };
+  window.PSA.Esquema = { VERSION, preparar, migrar, validar, validarV1, validarV2, validarV3, validarV4, validarV5, validarV6 };
 })();

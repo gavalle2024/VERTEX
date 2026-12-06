@@ -1,6 +1,6 @@
 # Arquitectura — Gestión de Proyectos PSA
 
-**Versión de esquema:** 4 (seguimiento individual de tarjetas)
+**Versión de esquema:** 7 (datos adicionales de proyectos)
 
 El seguimiento se implementa en `js/seguimiento.js`, sobre `PSA.Trabajo` y la tabla nueva `seguimiento_tarjeta`. La auditoría permanece en `actividad` y se escribe en la misma transacción; no se duplican eventos. El detalle de diseño, migración 3 → 4, campos, índices, pruebas y límites está en [seguimiento-tarjetas.md](seguimiento-tarjetas.md). La base productiva no se migró durante el desarrollo.
 
@@ -73,7 +73,7 @@ Los getters `useSQLite`, `tieneArchivo`, `esperaPermiso`, `ocupado` y `hasFSA` p
 
 B1/B2 reutilizan la exclusión global de operaciones y la escritura verificada de respaldos de migración. `exportarDB()` también rechaza llamadas mientras hay una operación ocupada. La copia parte del SQLite confirmado en memoria, no de una lectura del archivo activo; no incluye formularios pendientes ni cambia el handle. El destino debe ser independiente, identificable con `isSameEntry` y vacío. En carpeta se crea un nombre nuevo tras comprobar que no existe. Seleccionar/cancelar no escribe datos del respaldo; una creación fallida puede dejar un archivo vacío o parcial, que no se borra automáticamente.
 
-La validación usa una instancia SQL propia con `integrity_check`, `foreign_key_check` y `PSA.Esquema.validar`, más consultas de conteo sobre proyectos/tableros/tarjetas/actividad. Cabecera inválida, archivo vacío, páginas incompletas, corrupción y esquema incompatible se diagnostican sin llamar a `preparar` ni `migrar`. Solo el esquema actual 3 se considera compatible en B2; bases antiguas requieren un proceso explícito separado. `_escribirVerificado()` comparte write/close/relectura/igualdad con respaldos previos a migraciones; B1 agrega validación integral antes y después de escribir.
+La validación usa una instancia SQL propia con `integrity_check`, `foreign_key_check` y `PSA.Esquema.validar`, más consultas de conteo sobre proyectos/tableros/tarjetas/actividad. Cabecera inválida, archivo vacío, páginas incompletas, corrupción y esquema incompatible se diagnostican sin llamar a `preparar` ni `migrar`. Solo el esquema actual 7 se considera compatible en B2; bases antiguas requieren un proceso explícito separado. `_escribirVerificado()` comparte write/close/relectura/igualdad con respaldos previos a migraciones; B1 agrega validación integral antes y después de escribir.
 
 `psa:backup-state` expone `en_curso`, `exitosa`, `cancelada` y `fallida`. El resultado exitoso contiene nombre, ubicación mostrable (no ruta absoluta), tamaño y versión de esquema. No constituye historial persistido ni cambia entidades. Restauración (B3), historial e interfaz (B4) no se implementan en esta entrega.
 
@@ -251,9 +251,10 @@ El DDL canónico está en [migraciones.js](../js/migraciones.js). La tabla `proy
 - `estado`, `implementacion`, `cumplimiento`: TEXT con valores iniciales.
 - `avance`: INTEGER, limitado en el formulario.
 - `objetivo`, `resultado`, `observaciones`: TEXT.
+- `descripcion`, `tecnologias_principales`: TEXT NOT NULL DEFAULT `''`, opcionales en la ficha.
 - `created_at`, `updated_at`: fechas de creación y última modificación.
 
-El esquema 1 agrega descripción, prioridad, archivo y vínculo opcional de responsable a proyectos. El esquema 2 agrega `tarjeta_responsables` (relación M:N) y el indicador `etiquetas.archivado`; la migración copia los vínculos existentes de `tarjetas.responsable_id` sin quitar esa columna histórica. El esquema 3 agrega `actividad.tarjeta_titulo`, rellenándolo con el título actual de las tarjetas para dar contexto a eventos ya existentes. Los responsables y etiquetas se desactivan de forma lógica para preservar asignaciones anteriores. Las tarjetas mantienen prioridad SQLite histórica `Urgente` como valor interno compatible, que la interfaz presenta como **Crítica**; la prioridad predeterminada sigue siendo `Media`. Las fechas se almacenan como texto local `YYYY-MM-DD`; búsquedas de vencimiento comparan valores ISO por día, sin UTC. Los valores se envían mediante parámetros SQL; los identificadores provienen de constantes internas. No se crean vistas SQL. El formulario histórico de proyectos permanece sin cambios.
+El esquema 1 agrega descripción, prioridad, archivo y vínculo opcional de responsable a proyectos; el esquema 7 agrega tecnologías principales y la ficha expone ambos textos opcionales. El esquema 2 agrega `tarjeta_responsables` (relación M:N) y el indicador `etiquetas.archivado`; la migración copia los vínculos existentes de `tarjetas.responsable_id` sin quitar esa columna histórica. El esquema 3 agrega `actividad.tarjeta_titulo`, rellenándolo con el título actual de las tarjetas para dar contexto a eventos ya existentes. Los responsables y etiquetas se desactivan de forma lógica para preservar asignaciones anteriores. Las tarjetas mantienen prioridad SQLite histórica `Urgente` como valor interno compatible, que la interfaz presenta como **Crítica**; la prioridad predeterminada sigue siendo `Media`. Las fechas se almacenan como texto local `YYYY-MM-DD`; búsquedas de vencimiento comparan valores ISO por día, sin UTC. Los valores se envían mediante parámetros SQL; los identificadores provienen de constantes internas. No se crean vistas SQL.
 
 ## Decisiones y límites
 
@@ -311,7 +312,7 @@ Las pruebas DOM en Chromium aprobaron: interfaz de fase 3, movimientos, arrastre
 
 ## Evolución propuesta
 
-El [análisis de evolución visual](evolucion-visual.md) conserva la matriz histórica de brechas sobre la línea base (`user_version=0`) y registra el estado actual: fases 2 a 8 implementadas, con esquema vigente 3. Mis tareas y el historial visual ampliado de proyectos permanecen pendientes. Ver [migraciones y límites de esta entrega](migraciones.md).
+El [análisis de evolución visual](evolucion-visual.md) conserva la matriz histórica de brechas sobre la línea base (`user_version=0`) y registra el estado de las fases 2 a 8. El esquema vigente es 7. Mis tareas y el historial visual ampliado de proyectos permanecen pendientes. Ver [migraciones y límites de esta entrega](migraciones.md).
 
 
 ### Selección de respaldos para validación y restauración

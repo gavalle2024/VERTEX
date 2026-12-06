@@ -58,6 +58,8 @@
       avance,
       implementacion: _val('p-implementacion'),
       cumplimiento:   _val('p-cumplimiento'),
+      descripcion:    _val('p-descripcion').trim(),
+      tecnologias_principales: _val('p-tecnologias-principales').trim(),
       objetivo:       _val('p-objetivo').trim(),
       resultado:      _val('p-resultado').trim(),
       observaciones:  _val('p-observaciones').trim()
@@ -74,7 +76,7 @@
     [
       'p-nombre', 'p-responsable', 'p-division',
       'p-inicio', 'p-meta', 'p-fin',
-      'p-objetivo', 'p-resultado', 'p-observaciones'
+      'p-descripcion', 'p-tecnologias-principales', 'p-objetivo', 'p-resultado', 'p-observaciones'
     ].forEach(id => _setVal(id, ''));
     _setIdx('p-estado', 0);
     _setIdx('p-implementacion', 0);
@@ -166,6 +168,8 @@
     _setVal('p-avance',         p.avance);
     _setVal('p-implementacion', p.implementacion || 'No iniciado');
     _setVal('p-cumplimiento',   p.cumplimiento);
+    _setVal('p-descripcion',    p.descripcion);
+    _setVal('p-tecnologias-principales', p.tecnologias_principales);
     _setVal('p-objetivo',       p.objetivo);
     _setVal('p-resultado',      p.resultado);
     _setVal('p-observaciones',  p.observaciones);
@@ -289,14 +293,14 @@
       'Proyecto','Responsable','División',
       'Inicio','Meta','Fin real',
       'Estado','Avance %','Nivel de implementación',
-      'Cumplimiento','Objetivo','Resultado','Observaciones'
+      'Cumplimiento','Descripción','Tecnologías principales','Objetivo','Resultado','Observaciones'
     ];
     const f = PSA.formatFecha;
     const filas = datos.map(p => [
       p.nombre, p.responsable, p.division,
       f(p.inicio), f(p.meta), f(p.fin),
       p.estado, p.avance, p.implementacion,
-      p.cumplimiento, p.objetivo, p.resultado, p.observaciones
+      p.cumplimiento, p.descripcion, p.tecnologias_principales, p.objetivo, p.resultado, p.observaciones
     ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
 
     const csv = '\uFEFF' + [cabeceras.join(','), ...filas].join('\n');

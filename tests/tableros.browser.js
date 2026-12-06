@@ -97,6 +97,8 @@ window.probarModalProyectos = async function () {
   const nombre = document.getElementById('p-nombre');
   const responsable = document.getElementById('p-responsable');
   const inicio = document.getElementById('p-inicio');
+  const descripcion = document.getElementById('p-descripcion');
+  const tecnologias = document.getElementById('p-tecnologias-principales');
   const guardar = dialogo.querySelector('[data-action="project-save"]');
   const cancelar = dialogo.querySelector('[data-action="project-clear"]');
   const error = document.getElementById('proyecto-error');
@@ -105,7 +107,7 @@ window.probarModalProyectos = async function () {
   const idsCampos = [
     'p-nombre', 'p-responsable', 'p-division', 'p-inicio', 'p-meta', 'p-fin',
     'p-estado', 'p-avance', 'p-implementacion', 'p-cumplimiento', 'p-objetivo',
-    'p-resultado', 'p-observaciones'
+    'p-descripcion', 'p-tecnologias-principales', 'p-resultado', 'p-observaciones'
   ];
 
   check(vista.querySelectorAll('.card').length === 1 && !vista.querySelector('#p-nombre') &&
@@ -113,7 +115,7 @@ window.probarModalProyectos = async function () {
   'La vista Proyectos muestra el listado y el botón, no la ficha de creación');
   check(idsCampos.every(id => dialogo.querySelector('#' + id)) &&
     dialogo.querySelectorAll('.grid input, .grid select, .grid textarea').length === idsCampos.length,
-  'El modal reutiliza los trece campos actuales de la ficha');
+  'El modal reutiliza todos los campos actuales de la ficha');
 
   const temaAnterior = document.documentElement.dataset.theme;
   botonNuevo.click();
@@ -174,12 +176,15 @@ window.probarModalProyectos = async function () {
     document.getElementById('toast').textContent.includes('fecha de inicio es obligatoria'),
   'La validación de fecha de inicio se conserva');
   inicio.value = '2026-01-15';
+  descripcion.value = 'Detalle conservado\nal reintentar';
+  tecnologias.value = 'SQLite\nJavaScript';
   const bytesAntes = file.datos.slice();
   file.falloCierre = true;
   guardar.click();
   await esperar();
   check(dialogo.open && nombre.value === nombreProyecto && responsable.value === 'Responsable sintético' &&
-    inicio.value === '2026-01-15' && !guardar.disabled && !error.hidden &&
+    inicio.value === '2026-01-15' && descripcion.value === 'Detalle conservado\nal reintentar' &&
+    tecnologias.value === 'SQLite\nJavaScript' && !guardar.disabled && !error.hidden &&
     error.textContent.includes('No se guardó el proyecto:') &&
     !document.getElementById('toast').textContent.includes('correctamente') &&
     PSA.DB.getProyectos().length === 0 &&
@@ -221,7 +226,8 @@ window.probarModalProyectos = async function () {
   const fila = document.querySelector('#tabla-proyectos-body tr');
   fila.querySelector('.row-actions button').click();
   check(dialogo.open && PSA.Proyectos.editandoId === proyecto.id &&
-    document.getElementById('project-dialog-title').textContent === 'Editar proyecto',
+    document.getElementById('project-dialog-title').textContent === 'Editar proyecto' &&
+    descripcion.value === 'Detalle conservado\nal reintentar' && tecnologias.value === 'SQLite\nJavaScript',
   'Editar reutiliza la ficha modal existente');
   const nombreEditado = 'Proyecto editado desde el modal';
   nombre.value = nombreEditado;
@@ -253,6 +259,116 @@ window.probarModalProyectos = async function () {
   check(document.getElementById('v-tableros').classList.contains('active') &&
     document.getElementById('tableros-proyecto').value === proyecto.id,
   'La acción Tableros abre el proyecto asociado');
+  return { resultados };
+};
+
+window.probarDetallesProyecto = async function () {
+  const resultados = [];
+  const check = (valor, nombre) => {
+    if (!valor) throw new Error(nombre);
+    resultados.push(nombre);
+  };
+  await prepararPruebaTableros();
+  PSA.cambiarTab('v-proyectos', 'v-proyectos');
+  const $ = id => document.getElementById(id);
+  const dialogo = $('proyecto-dialog');
+  const descripcion = $('p-descripcion');
+  const tecnologias = $('p-tecnologias-principales');
+  const guardar = dialogo.querySelector('[data-action="project-save"]');
+  const esperar = async () => {
+    for (let i = 0; i < 200; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      if (!PSA.DB.ocupado) return;
+    }
+    throw new Error('El guardado de proyecto no finalizó.');
+  };
+  const abrir = id => {
+    const fila = Array.from(document.querySelectorAll('#tabla-proyectos-body tr'))
+      .find(tr => tr.querySelector('strong').textContent === PSA.DB.getProyectos().find(p => p.id === id).nombre);
+    fila.querySelector('.row-actions button').click();
+  };
+  const descLarga = 'Alcance <script>texto</script>\n' + 'x'.repeat(4000);
+  const tech = 'Python, Django, PostgreSQL\nJavaScript, HTML5, CSS3\nSQLite, Electron';
+  const casos = [
+    [descLarga, tech], ['', ''], ['Solo descripción\ncon salto', ''], ['', 'Solo tecnología\nSQLite']
+  ];
+  const ids = [];
+  for (const [indice, [desc, tec]] of casos.entries()) {
+    document.querySelector('[data-action="project-new"]').click();
+    check(descripcion.value === '' && tecnologias.value === '', 'Los campos opcionales comienzan vacíos ' + indice);
+    $('p-nombre').value = 'Detalle sintético ' + indice;
+    $('p-responsable').value = 'Responsable';
+    $('p-inicio').value = '2026-12-06';
+    descripcion.value = ' \n' + desc + ' \n';
+    tecnologias.value = ' \n' + tec + ' \n';
+    guardar.click();
+    await esperar();
+    const fila = PSA.DB.getProyectos().find(p => p.nombre === 'Detalle sintético ' + indice);
+    check(!dialogo.open && !!fila && fila.descripcion === desc && fila.tecnologias_principales === tec,
+      'Creación opcional y recorte exterior ' + indice);
+    ids.push(fila.id);
+  }
+  check(!document.querySelector('#tabla-proyectos-body script') && !document.querySelector('#tabla-proyectos-body').textContent.includes(descLarga),
+    'El listado conserva el diseño compacto sin insertar el contenido como HTML');
+  const original = PSA.DB.getProyectos().find(p => p.id === ids[0]);
+  const otros = p => Object.fromEntries(Object.entries(p).filter(([k]) =>
+    !['descripcion', 'tecnologias_principales', 'updated_at'].includes(k)));
+  const cambios = [
+    ['Descripción editada\nsegunda línea', tech],
+    ['Descripción editada\nsegunda línea', 'Nueva tecnología\nSQLite'],
+    ['Ambos cambiados', 'Ambas tecnologías'],
+    ['', '']
+  ];
+  for (const [desc, tec] of cambios) {
+    abrir(ids[0]);
+    const anterior = PSA.DB.getProyectos().find(p => p.id === ids[0]);
+    check(descripcion.value === anterior.descripcion && tecnologias.value === anterior.tecnologias_principales,
+      'Editar carga los dos valores existentes');
+    descripcion.value = ' ' + desc + ' ';
+    tecnologias.value = ' ' + tec + ' ';
+    guardar.click();
+    await esperar();
+    const actual = PSA.DB.getProyectos().find(p => p.id === ids[0]);
+    check(!dialogo.open && actual.descripcion === desc && actual.tecnologias_principales === tec &&
+      JSON.stringify(otros(actual)) === JSON.stringify(otros(original)),
+    'Edición conserva los demás campos y admite valores vacíos');
+  }
+  abrir(ids[2]);
+  const temaAnterior = document.documentElement.dataset.theme;
+  for (const tema of ['light', 'dark']) {
+    PSA.Tema.aplicar(tema, false);
+    const rect = dialogo.getBoundingClientRect();
+    const campo = descripcion.getBoundingClientRect();
+    check(campo.width > 0 && campo.left >= rect.left && campo.right <= rect.right &&
+      getComputedStyle(descripcion).color !== getComputedStyle(descripcion).backgroundColor,
+    'Campos multilínea adaptados al tema ' + tema);
+  }
+  PSA.Tema.aplicar(temaAnterior, false);
+  dialogo.querySelector('[data-action="project-clear"]').click();
+
+  const anteriorURL = URL.createObjectURL;
+  const anteriorClick = HTMLAnchorElement.prototype.click;
+  let csv;
+  URL.createObjectURL = blob => { csv = blob; return 'blob:prueba-aislada'; };
+  HTMLAnchorElement.prototype.click = function () {};
+  try {
+    PSA.Proyectos.exportarCSV();
+    const contenido = await csv.text();
+    check(contenido.includes('Descripción,Tecnologías principales') &&
+      contenido.includes('Solo descripción\ncon salto') && contenido.includes('Solo tecnología\nSQLite'),
+    'La exportación CSV incluye ambos campos y sus saltos de línea');
+  } finally {
+    URL.createObjectURL = anteriorURL;
+    HTMLAnchorElement.prototype.click = anteriorClick;
+  }
+  const SQL = await initSqlJs();
+  const reabierta = new SQL.Database(window.__archivoPruebaTableros.datos);
+  try {
+    const filas = reabierta.exec('SELECT descripcion,tecnologias_principales FROM proyectos WHERE id=?', [ids[2]])[0].values[0];
+    check(filas[0] === casos[2][0] && filas[1] === '', 'Reabrir SQLite conserva el texto multilínea');
+  } finally {
+    reabierta.close();
+  }
   return { resultados };
 };
 

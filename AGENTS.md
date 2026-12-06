@@ -70,7 +70,7 @@ Todo el código usa el objeto global `window.PSA` para evitar colisiones:
 | Símbolo | Definido en | Descripción |
 |---------|-------------|-------------|
 | `PSA.DB` | `js/db.js` | API de base de datos (SQLite + FSA; configuración en IndexedDB) |
-| `PSA.Esquema` | `js/migraciones.js` | Esquema 6 y migraciones versionadas 0 → 1 → 2 → 3 → 4 → 5 → 6 |
+| `PSA.Esquema` | `js/migraciones.js` | Esquema 7 y migraciones versionadas 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 |
 | `PSA.Trabajo` | `js/trabajo.js` | Entidades relacionales, archivo, asignaciones, orden y actividad |
 | `PSA.gestionarConexionDB(elegirCarpeta)` | `js/app.js` | Selecciona carpeta o reconecta la base (requiere gesto del usuario) |
 | `PSA.Proyectos` | `js/proyectos.js` | CRUD + renderizado de proyectos |
@@ -158,7 +158,7 @@ El orden en `index.html` es crítico:
 
 ## Modelo de datos
 
-El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión `PRAGMA user_version=6`. Ver `docs/migraciones.md` para las tablas y sus relaciones. Campos históricos de `proyectos`, que se conservan:
+El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión `PRAGMA user_version=7`. Ver `docs/migraciones.md` para las tablas y sus relaciones. Campos históricos de `proyectos`, que se conservan:
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
@@ -177,7 +177,7 @@ El esquema SQLite y las migraciones se definen en `js/migraciones.js`, versión 
 | `resultado` | TEXT | Resultado obtenido |
 | `observaciones` | TEXT | Notas adicionales |
 
-Campos nuevos de proyectos: `descripcion`, `prioridad`, `archivado`, `responsable_id`. El formulario histórico aún no los expone. No vincular responsables por similitud de nombres ni reinterpretar avance manual como progreso calculado.
+Campos adicionales de proyectos: `descripcion`, `tecnologias_principales`, `prioridad`, `archivado`, `responsable_id`. La ficha expone descripción y tecnologías como texto libre opcional; al guardar elimina espacios exteriores y conserva saltos internos. `saveProyecto` conserva ambos campos si se omiten en una edición. No vincular responsables por similitud de nombres ni reinterpretar avance manual como progreso calculado.
 
 `tableros.estado_operativo` (`en_curso`, `en_pausa`, `detenido`) es informativo e independiente del archivado y las tarjetas: no bloquear operaciones por este estado. Pausa y detención exigen `motivo_estado`; reanudar lo limpia. Guardar estado y snapshots de motivos en `actividad` dentro de la misma transacción; no registrar guardados idénticos. La migración 5 → 6 inicializa En curso como valor técnico, sin evaluar la situación real.
 
@@ -196,9 +196,9 @@ El panel fase 7 es de lectura y no modifica el esquema. Filtra entidades archiva
 2. Preservar el flujo de consentimiento, respaldo y activación de candidata en `js/db.js`; probar datos históricos, fallos y reapertura.
 3. Agregar el campo `<label><input>` en `index.html` dentro de `<div class="grid">`.
 4. Actualizar `_leerFormulario()` y `editarProyecto()` en `js/proyectos.js`.
-5. Actualizar la constante `CAMPOS` en `js/db.js` (compartida por INSERT, UPDATE y validación de columnas).
+5. Actualizar los campos de guardado de `js/db.js` y la validación del esquema, preservando los campos omitidos por las llamadas compatibles.
 6. Actualizar `exportarCSV()` en `js/proyectos.js` si corresponde.
-7. Agregar columna en la `<table>` de `index.html` y en `renderTabla()` en `js/proyectos.js`.
+7. Evaluar la presentación en la tabla o ficha según el espacio disponible, evitando desbordamientos.
 
 ### Agregar una nueva vista/tab
 1. Crear `<section id="v-nueva" class="view">` en `index.html`.
@@ -214,7 +214,7 @@ El panel fase 7 es de lectura y no modifica el esquema. Filtra entidades archiva
 - Las fases 2 a 8 están implementadas; Mis tareas, historial visual ampliado de proyectos y soporte táctil siguen pendientes. El panel, calendario e historial básico están disponibles en la navegación.
 
 - No hay fallback a localStorage ni migración automática de proyectos antiguos.
-- Las migraciones de esquema SQLite hasta 6 requieren consentimiento y respaldo para archivos existentes. No confundirlas con migración de formatos localStorage.
+- Las migraciones de esquema SQLite hasta 7 requieren consentimiento y respaldo para archivos existentes. No confundirlas con migración de formatos localStorage.
 - Se restauran los handles de archivo anteriores y los nuevos registros `{archivo, carpeta}`.
 - Cambiar de carpeta abre su base: no mueve ni fusiona proyectos. Crear una base vacía requiere confirmación.
 - Si falla el selector, la carga o la escritura, conservar los datos confirmados y permitir reintentar. Informar errores de IndexedDB: la conexión actual puede funcionar aunque no se recuerde su ubicación.

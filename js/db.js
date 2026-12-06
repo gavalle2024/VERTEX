@@ -14,6 +14,7 @@
     'nombre', 'responsable', 'division', 'inicio', 'meta', 'fin', 'estado',
     'avance', 'implementacion', 'cumplimiento', 'objetivo', 'resultado', 'observaciones'
   ];
+  const CAMPOS_DETALLE = ['descripcion', 'tecnologias_principales'];
 
   let _SQL = null;
   let _db = null;
@@ -914,13 +915,14 @@
   }
 
   async function saveProyecto(p, esNuevo) {
-    const valores = CAMPOS.map(campo => p[campo]);
+    const campos = [...CAMPOS, ...CAMPOS_DETALLE.filter(campo => Object.prototype.hasOwnProperty.call(p, campo))];
+    const valores = campos.map(campo => p[campo]);
     return esNuevo
       ? _guardarCambio(
-        `INSERT INTO proyectos (id,${CAMPOS.join(',')}) VALUES (${[p.id, ...valores].map(() => '?').join(',')})`,
+        `INSERT INTO proyectos (id,${campos.join(',')}) VALUES (${[p.id, ...valores].map(() => '?').join(',')})`,
         [p.id, ...valores])
       : _guardarCambio(
-        `UPDATE proyectos SET ${CAMPOS.map(campo => campo + '=?').join(',')},updated_at=datetime('now','localtime') WHERE id=?`,
+        `UPDATE proyectos SET ${campos.map(campo => campo + '=?').join(',')},updated_at=datetime('now','localtime') WHERE id=?`,
         [...valores, p.id]);
   }
 

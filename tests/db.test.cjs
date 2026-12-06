@@ -482,7 +482,7 @@ test('B2: valida copia íntegra en una instancia independiente sin modificar ori
   const conexion = app.store.get('vertex_db');
   const resultado = await app.db.validarBackup(file);
   assert.equal(resultado.valido, true);
-  assert.equal(resultado.versionEsquema, 6);
+  assert.equal(resultado.versionEsquema, 7);
   assert.equal(resultado.consultas.proyectos, 1);
   assert.equal(resultado.consultas.tableros, 1);
   assert.equal(resultado.consultas.tarjetas, 1);
@@ -614,7 +614,7 @@ test('B3: prepara un respaldo válido y lo restaura a un archivo nuevo sin cambi
   const activoAntes = handleActivo.datos.slice();
   const preparada = await app.db.prepararRestauracion(origen);
   assert.equal(preparada.preparada, true);
-  assert.equal(preparada.versionEsquema, 6);
+  assert.equal(preparada.versionEsquema, 7);
   const destinoFolder = carpeta();
   app.window.seleccion = destinoFolder;
   const resultado = await app.db.restaurarBackup();
@@ -752,7 +752,7 @@ test('B1: crea respaldo validado sin leer el archivo activo ni cambiar conexión
   assert.match(sugerido, /^VERTEX_backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.db$/);
   assert.equal(resultado.ok, true);
   assert.equal(resultado.tamano, datos.length);
-  assert.equal(resultado.versionEsquema, 6);
+  assert.equal(resultado.versionEsquema, 7);
   assert.equal(resultado.ubicacion, destino.name);
   assert.equal(destino.escrituras, 1);
   assert.deepEqual(destino.datos, datos);
@@ -1078,7 +1078,7 @@ test('migración con consentimiento, respaldo exacto, campos históricos intacto
   const migrada = new SQL.Database(destino.file.datos);
   const columnas = valores[0].columns.join(',');
   assert.deepEqual(migrada.exec(`SELECT ${columnas} FROM proyectos`), valores);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 6);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 7);
   assert.equal(migrada.exec('SELECT count(*) FROM responsables')[0].values[0][0], 0);
   assert.equal(migrada.exec('SELECT count(*) FROM actividad')[0].values[0][0], 0);
   assert.equal(migrada.exec('SELECT prioridad,archivado,responsable_id,descripcion FROM proyectos')[0].values[0][0], 'Media');
@@ -1318,6 +1318,7 @@ test('fase 5: migración v1→v2 conserva responsables y asignaciones histórica
     lista_id: lista, titulo: 'Tarjeta v1', responsable_id: responsable, etiquetas: [etiqueta]
   });
   const v1 = new SQL.Database(app.db.exportarDB());
+  v1.run('ALTER TABLE proyectos DROP COLUMN tecnologias_principales');
   v1.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
   v1.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v1.run('ALTER TABLE listas DROP COLUMN color');
@@ -1350,7 +1351,7 @@ test('fase 5: migración v1→v2 conserva responsables y asignaciones histórica
   assert.equal(Buffer.compare(Buffer.from(destino.respaldos.get(resultado.respaldo).datos),
     Buffer.from(bytes)), 0);
   const migrada = new SQL.Database(destino.file.datos);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 6);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 7);
   assert.deepEqual(Array.from(migrada.exec('SELECT tarjeta_id,responsable_id FROM tarjeta_responsables')[0].values[0]),
     [tarjeta, responsable]);
   migrada.close();
@@ -1433,6 +1434,7 @@ test('fase 6: migración v2→v3 captura títulos históricos y revierte ante fa
   const lista = app.trabajo.getListas(tablero)[0].id;
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: lista, titulo: 'Título anterior' });
   const v2 = new SQL.Database(app.db.exportarDB());
+  v2.run('ALTER TABLE proyectos DROP COLUMN tecnologias_principales');
   v2.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
   v2.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v2.run('ALTER TABLE listas DROP COLUMN color');
@@ -1458,7 +1460,7 @@ test('fase 6: migración v2→v3 captura títulos históricos y revierte ante fa
   const resultado = await app.db.migrarConexion();
   assert.equal(resultado.ok, true);
   const migrada = new SQL.Database(destino.file.datos);
-  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 6);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 7);
   assert.equal(migrada.exec('SELECT tarjeta_titulo FROM actividad WHERE tarjeta_id=?', [tarjeta])[0].values[0][0],
     'Título anterior');
   migrada.close();
@@ -1586,6 +1588,7 @@ test('seguimiento: migración v3→v4 aditiva con respaldo exacto, rollback e id
   const tablero = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Migración seguimiento' });
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: app.trabajo.getListas(tablero)[0].id, titulo: 'Conservar' });
   const v3 = new SQL.Database(app.db.exportarDB());
+  v3.run('ALTER TABLE proyectos DROP COLUMN tecnologias_principales');
   v3.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
   v3.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v3.run('ALTER TABLE listas DROP COLUMN color');
@@ -1629,6 +1632,7 @@ test('colores de listas: migración v4 segura y persistencia independiente', asy
   const listas = app.trabajo.getListas(tablero);
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: listas[0].id, titulo: 'Conservar', descripcion: 'Descripción intacta' });
   const v4 = new SQL.Database(app.db.exportarDB());
+  v4.run('ALTER TABLE proyectos DROP COLUMN tecnologias_principales');
   v4.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
   v4.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v4.run('ALTER TABLE listas DROP COLUMN color');
@@ -1688,6 +1692,7 @@ test('estado operativo: migración v5→v6 aditiva, consentimiento, respaldo exa
   const lista = app.trabajo.getListas(id)[0];
   const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: lista.id, titulo: 'Conservar' });
   const v5 = new SQL.Database(app.db.exportarDB());
+  v5.run('ALTER TABLE proyectos DROP COLUMN tecnologias_principales');
   v5.run('ALTER TABLE tableros DROP COLUMN motivo_estado');
   v5.run('ALTER TABLE tableros DROP COLUMN estado_operativo');
   v5.run('PRAGMA user_version=5');
@@ -1741,6 +1746,93 @@ test('estado operativo: migración v5→v6 aditiva, consentimiento, respaldo exa
   await reapertura.db.init();
   assert.equal(reapertura.db.estado.requiereMigracion, false);
   assert.equal(destino.file.escrituras, 1);
+});
+
+test('proyectos: migración v6→v7 conserva datos, relaciones y descripción con respaldo y rollback', async () => {
+  const app = await entornoNuevo();
+  await app.db.saveProyecto({ ...proyecto, descripcion: 'Descripción previa\ncon detalle' }, true);
+  const tablero = await app.trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Tablero anterior' });
+  const tarjeta = await app.trabajo.guardarTarjeta({ lista_id: app.trabajo.getListas(tablero)[0].id, titulo: 'Tarjeta anterior' });
+  const v6 = new SQL.Database(app.db.exportarDB());
+  v6.run('ALTER TABLE proyectos DROP COLUMN tecnologias_principales');
+  v6.run('PRAGMA user_version=6');
+  const tablas = v6.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")[0].values.flat();
+  const anteriores = tablas.map(tabla => v6.exec(`SELECT * FROM ${tabla} ORDER BY rowid`));
+  const indices = v6.exec("SELECT name,sql FROM sqlite_master WHERE type='index' ORDER BY name");
+  const bytes = v6.export();
+  v6.close();
+
+  const rollback = new SQL.Database(bytes);
+  rollback.run('PRAGMA foreign_keys=ON');
+  const ejecutar = rollback.run.bind(rollback);
+  rollback.run = (sql, params) => {
+    if (sql === 'PRAGMA user_version=7') throw new Error('Fallo v7 simulado');
+    return ejecutar(sql, params);
+  };
+  assert.throws(() => app.esquema.migrar(rollback), /Fallo v7/);
+  assert.equal(rollback.exec('PRAGMA user_version')[0].values[0][0], 6);
+  assert.equal(rollback.exec('PRAGMA table_info(proyectos)')[0].values.some(row => row[1] === 'tecnologias_principales'), false);
+  tablas.forEach((tabla, i) => assert.deepEqual(rollback.exec(`SELECT * FROM ${tabla} ORDER BY rowid`), anteriores[i]));
+  rollback.close();
+
+  const destino = await solicitarMigracion(app, bytes);
+  app.db.cancelarMigracion();
+  assert.equal(destino.file.escrituras, 0);
+  assert.equal(destino.respaldos.size, 0);
+  app.window.seleccion = destino;
+  await app.db.configurarCarpeta();
+  destino.file.falloCierre = true;
+  await assert.rejects(app.db.migrarConexion(), /cerrar el archivo/);
+  assert.deepEqual(Buffer.from(destino.file.datos), Buffer.from(bytes));
+  destino.file.falloCierre = false;
+  const resultado = await app.db.migrarConexion();
+  assert.ok(resultado.respaldo.startsWith('vertex.pre-v7.'));
+  assert.deepEqual(Buffer.from(destino.respaldos.get(resultado.respaldo).datos), Buffer.from(bytes));
+  const migrada = new SQL.Database(destino.file.datos);
+  migrada.run('PRAGMA foreign_keys=ON');
+  app.esquema.validar(migrada);
+  tablas.forEach((tabla, i) => {
+    if (anteriores[i].length) {
+      assert.deepEqual(migrada.exec(`SELECT ${anteriores[i][0].columns.join(',')} FROM ${tabla} ORDER BY rowid`), anteriores[i]);
+    }
+  });
+  assert.deepEqual(migrada.exec("SELECT name,sql FROM sqlite_master WHERE type='index' ORDER BY name"), indices);
+  assert.equal(migrada.exec('PRAGMA foreign_key_check').length, 0);
+  assert.deepEqual(Array.from(migrada.exec('SELECT descripcion,tecnologias_principales FROM proyectos')[0].values[0]),
+    ['Descripción previa\ncon detalle', '']);
+  const columnas = migrada.exec('PRAGMA table_info(proyectos)')[0].values;
+  assert.ok(columnas.some(row => row[1] === 'tecnologias_principales' && row[2] === 'TEXT' && row[3] === 1 && row[4] === "''"));
+  app.esquema.migrar(migrada);
+  assert.equal(migrada.exec('PRAGMA user_version')[0].values[0][0], 7);
+  migrada.close();
+  const reapertura = entorno(app.store.get('vertex_db'));
+  await reapertura.db.init();
+  assert.equal(reapertura.db.estado.requiereMigracion, false);
+  assert.equal(reapertura.db.getProyectos()[0].descripcion, 'Descripción previa\ncon detalle');
+  assert.equal(reapertura.trabajo.getTarjetas()[0].id, tarjeta);
+});
+
+test('proyectos: los campos de detalle persisten y las llamadas históricas no los borran', async () => {
+  const app = await entornoNuevo();
+  const descripcion = "Alcance O'Brien\n" + 'Texto largo '.repeat(500);
+  const tecnologias = 'Python, Django\nSQLite, Electron';
+  await app.db.saveProyecto({ ...proyecto, descripcion, tecnologias_principales: tecnologias }, true);
+  await app.db.saveProyecto({ ...proyecto, nombre: 'Edición histórica' }, false);
+  let actual = app.db.getProyectos()[0];
+  assert.equal(actual.descripcion, descripcion);
+  assert.equal(actual.tecnologias_principales, tecnologias);
+  await app.db.saveProyecto({ ...proyecto, descripcion: '', tecnologias_principales: '' }, false);
+  actual = app.db.getProyectos()[0];
+  assert.equal(actual.descripcion, '');
+  assert.equal(actual.tecnologias_principales, '');
+  await app.db.saveProyecto({ ...proyecto, descripcion, tecnologias_principales: tecnologias }, false);
+  await assert.rejects(app.db.saveProyecto({ ...proyecto, descripcion: null }, false), /NOT NULL/);
+  const reapertura = entorno(app.store.get('vertex_db'));
+  await reapertura.db.init();
+  actual = reapertura.db.getProyectos()[0];
+  assert.equal(actual.descripcion, descripcion);
+  assert.equal(actual.tecnologias_principales, tecnologias);
+  assert.equal(actual.responsable, proyecto.responsable);
 });
 
 test('estado operativo: transiciones, motivos, idempotencia, restricciones SQL e independencia', async () => {
