@@ -189,7 +189,6 @@ document.addEventListener('click', event => {
     case 'migration-confirm': PSA.confirmarMigracion(); break;
     case 'migration-cancel': PSA.cancelarMigracion(); break;
     case 'project-new': PSA.Proyectos.nuevoProyecto(); break;
-    case 'project-save': PSA.Proyectos.guardarProyecto(); break;
     case 'project-clear': PSA.Proyectos.limpiarForm(); break;
     case 'project-filters-clear': PSA.Proyectos.limpiarFiltros(); break;
     case 'project-export-csv': PSA.Proyectos.exportarCSV(); break;

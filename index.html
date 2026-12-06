@@ -254,7 +254,7 @@
   </section>
 
   <dialog id="proyecto-dialog" class="project-dialog" aria-labelledby="project-dialog-title">
-    <div class="card project-dialog-card">
+    <form id="proyecto-form" class="card project-dialog-card" novalidate>
       <div class="project-dialog-heading">
         <h2 id="project-dialog-title">Nuevo proyecto</h2>
         <button type="button" class="seguimiento-icon" data-action="project-clear"
@@ -269,13 +269,13 @@
       <div class="grid">
         <label>
           Nombre del proyecto
-          <input type="text" id="p-nombre" maxlength="200"
+          <input type="text" id="p-nombre" maxlength="200" aria-required="true"
                  placeholder="Ej: Sistema de evaluación de desempeño"
                  autocomplete="off">
         </label>
         <label>
           Responsable
-          <input type="text" id="p-responsable" maxlength="120"
+          <input type="text" id="p-responsable" maxlength="120" aria-required="true"
                  placeholder="Ej: Com. My. Diego …"
                  autocomplete="off">
         </label>
@@ -286,7 +286,7 @@
         </label>
         <label>
           Fecha de inicio
-          <input type="date" id="p-inicio">
+          <input type="date" id="p-inicio" aria-required="true">
         </label>
         <label>
           Fecha objetivo (meta)
@@ -346,11 +346,12 @@
                     placeholder="Opcional — contexto adicional o impedimentos."></textarea>
         </label>
       </div>
+      <p id="proyecto-error" class="form-error" role="alert" tabindex="-1" hidden></p>
       <div class="actions">
-        <button class="btn btn-primary" type="button" data-action="project-save">Guardar proyecto</button>
+        <button class="btn btn-primary" type="submit" data-action="project-save">Guardar proyecto</button>
         <button class="btn btn-ghost" type="button" data-action="project-clear">Cancelar</button>
       </div>
-    </div>
+    </form>
   </dialog>
 
   <section id="v-tableros" class="view" role="tabpanel" aria-labelledby="tab-tableros" tabindex="0">

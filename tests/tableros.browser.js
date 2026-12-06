@@ -99,6 +99,8 @@ window.probarModalProyectos = async function () {
   const inicio = document.getElementById('p-inicio');
   const guardar = dialogo.querySelector('[data-action="project-save"]');
   const cancelar = dialogo.querySelector('[data-action="project-clear"]');
+  const error = document.getElementById('proyecto-error');
+  const file = window.__archivoPruebaTableros;
   const esperar = () => new Promise(resolve => setTimeout(resolve, 50));
   const idsCampos = [
     'p-nombre', 'p-responsable', 'p-division', 'p-inicio', 'p-meta', 'p-fin',
@@ -155,6 +157,9 @@ window.probarModalProyectos = async function () {
     document.getElementById('toast').textContent.includes('nombre del proyecto es obligatorio') &&
     dialogo.open,
   'La validación de nombre mantiene el modal abierto y no crea proyectos');
+  check(!error.hidden && error.textContent.includes('nombre del proyecto es obligatorio') &&
+    document.activeElement === error && error.getClientRects().length > 0,
+  'La validación es visible y accesible dentro del modal');
   const nombreProyecto = 'Proyecto creado desde el modal';
   nombre.value = nombreProyecto;
   guardar.click();
@@ -169,13 +174,49 @@ window.probarModalProyectos = async function () {
     document.getElementById('toast').textContent.includes('fecha de inicio es obligatoria'),
   'La validación de fecha de inicio se conserva');
   inicio.value = '2026-01-15';
+  const bytesAntes = file.datos.slice();
+  file.falloCierre = true;
   guardar.click();
   await esperar();
+  check(dialogo.open && nombre.value === nombreProyecto && responsable.value === 'Responsable sintético' &&
+    inicio.value === '2026-01-15' && !guardar.disabled && !error.hidden &&
+    error.textContent.includes('No se guardó el proyecto:') &&
+    !document.getElementById('toast').textContent.includes('correctamente') &&
+    PSA.DB.getProyectos().length === 0 &&
+    bytesAntes.every((byte, i) => file.datos[i] === byte) && bytesAntes.length === file.datos.length,
+  'Un fallo de cierre conserva el formulario y SQLite, informa el error y habilita reintentar');
+  file.falloCierre = false;
+  let liberar;
+  file.esperar = new Promise(resolve => { liberar = resolve; });
+  const escriturasAntes = file.escrituras;
+  guardar.click();
+  await esperar();
+  check(dialogo.open && guardar.disabled && PSA.DB.ocupado && PSA.DB.getProyectos().length === 0,
+    'Durante la escritura pendiente el botón queda deshabilitado y el modal sigue abierto');
+  document.getElementById('proyecto-form').requestSubmit();
+  dialogo.dispatchEvent(new Event('cancel', { cancelable: true }));
+  check(dialogo.open && nombre.value === nombreProyecto, 'Los envíos repetidos y Escape no interrumpen la escritura');
+  liberar();
+  await esperar();
+  file.esperar = null;
   const proyecto = PSA.DB.getProyectos()[0];
   check(!!proyecto && proyecto.nombre === nombreProyecto && !dialogo.open &&
     document.querySelectorAll('#tabla-proyectos-body tr').length === 1 &&
     document.querySelector('#tabla-proyectos-body strong').textContent === nombreProyecto,
   'Guardar persiste el nuevo proyecto, cierra el modal y actualiza el listado');
+  check(PSA.DB.getProyectos().length === 1 && file.escrituras === escriturasAntes + 1,
+    'Los envíos repetidos no duplican el proyecto ni la escritura');
+
+  const SQL = await initSqlJs();
+  const creada = new SQL.Database(file.datos);
+  try {
+    const filaCreada = creada.exec('SELECT id, nombre FROM proyectos')[0].values;
+    check(filaCreada.length === 1 && filaCreada[0][0] === proyecto.id &&
+      filaCreada[0][1] === nombreProyecto, 'El proyecto creado se conserva al reabrir el archivo SQLite');
+  } finally {
+    creada.close();
+  }
+  const tablero = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Tablero sintético' });
 
   const fila = document.querySelector('#tabla-proyectos-body tr');
   fila.querySelector('.row-actions button').click();
@@ -184,11 +225,34 @@ window.probarModalProyectos = async function () {
   'Editar reutiliza la ficha modal existente');
   const nombreEditado = 'Proyecto editado desde el modal';
   nombre.value = nombreEditado;
+  file.fallo = true;
+  guardar.click();
+  await esperar();
+  check(dialogo.open && nombre.value === nombreEditado && PSA.Proyectos.editandoId === proyecto.id &&
+    PSA.DB.getProyectos()[0].nombre === nombreProyecto && !guardar.disabled && !error.hidden &&
+    error.textContent.includes('No se guardó el proyecto:'),
+  'Un fallo de edición conserva el borrador y permite reintentar sin alterar el registro');
+  file.fallo = false;
   guardar.click();
   await esperar();
   check(!dialogo.open && PSA.DB.getProyectos()[0].nombre === nombreEditado &&
+    PSA.DB.getProyectos().length === 1 && PSA.DB.getProyectos()[0].id === proyecto.id &&
     document.querySelector('#tabla-proyectos-body strong').textContent === nombreEditado,
   'Guardar edición actualiza el proyecto y el listado como antes');
+  const reabierta = new SQL.Database(file.datos);
+  try {
+    const filaGuardada = reabierta.exec('SELECT id, nombre FROM proyectos')[0].values;
+    const vinculo = reabierta.exec('SELECT proyecto_id FROM tableros WHERE id=?', [tablero])[0].values;
+    check(filaGuardada.length === 1 && filaGuardada[0][0] === proyecto.id &&
+      filaGuardada[0][1] === nombreEditado && vinculo[0][0] === proyecto.id,
+    'La reapertura de los bytes SQLite conserva la edición y la relación con el tablero');
+  } finally {
+    reabierta.close();
+  }
+  document.querySelector('#tabla-proyectos-body .row-actions button:nth-child(2)').click();
+  check(document.getElementById('v-tableros').classList.contains('active') &&
+    document.getElementById('tableros-proyecto').value === proyecto.id,
+  'La acción Tableros abre el proyecto asociado');
   return { resultados };
 };
 

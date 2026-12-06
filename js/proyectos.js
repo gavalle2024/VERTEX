@@ -33,6 +33,7 @@
 
   /* ── Estado del módulo ── */
   let editandoId = null;   // id del proyecto en edición, null si nuevo
+  let guardando = false;
 
   /* ─────────────────────────────────────────
      Helpers internos
@@ -69,6 +70,7 @@
 
   /** Vacía el formulario y cancela cualquier edición en curso. */
   function limpiarForm() {
+    if (guardando || PSA.DB.ocupado) return;
     [
       'p-nombre', 'p-responsable', 'p-division',
       'p-inicio', 'p-meta', 'p-fin',
@@ -79,6 +81,7 @@
     _setIdx('p-cumplimiento', 0);
     _setVal('p-avance', '0');
     editandoId = null;
+    _mostrarError('');
     _actualizarIndicadorEdicion();
     const dialogo = document.getElementById('proyecto-dialog');
     if (dialogo.open) dialogo.close();
@@ -108,21 +111,38 @@
     }
   }
 
+  function _mostrarError(mensaje) {
+    const error = document.getElementById('proyecto-error');
+    error.textContent = mensaje;
+    error.hidden = !mensaje;
+    if (mensaje) {
+      PSA.toast(mensaje, 'error');
+      if (document.getElementById('proyecto-dialog').open) error.focus();
+    }
+  }
+
   /** Guarda el proyecto (crea o actualiza). */
   async function guardarProyecto() {
-    if (PSA.DB.ocupado) return;
+    if (guardando || PSA.DB.ocupado) return;
     const p = _leerFormulario();
 
-    if (!p.nombre)      { PSA.toast('El nombre del proyecto es obligatorio.', 'error'); return; }
-    if (!p.responsable) { PSA.toast('El responsable es obligatorio.', 'error'); return; }
-    if (!p.inicio)      { PSA.toast('La fecha de inicio es obligatoria.', 'error'); return; }
+    if (!p.nombre)      { _mostrarError('El nombre del proyecto es obligatorio.'); return; }
+    if (!p.responsable) { _mostrarError('El responsable es obligatorio.'); return; }
+    if (!p.inicio)      { _mostrarError('La fecha de inicio es obligatoria.'); return; }
 
     const esNuevo = !editandoId;
+    const boton = document.querySelector('#proyecto-form [data-action="project-save"]');
+    _mostrarError('');
+    guardando = true;
+    boton.disabled = true;
     try {
       await PSA.DB.saveProyecto(p, esNuevo);
     } catch (e) {
-      PSA.toast('No se guardó el proyecto: ' + e.message, 'error');
+      _mostrarError('No se guardó el proyecto: ' + e.message);
       return;
+    } finally {
+      guardando = false;
+      boton.disabled = PSA.DB.ocupado;
     }
 
     limpiarForm();
@@ -325,6 +345,10 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const dialogo = document.getElementById('proyecto-dialog');
+    document.getElementById('proyecto-form').addEventListener('submit', event => {
+      event.preventDefault();
+      PSA.Proyectos.guardarProyecto();
+    });
     dialogo.addEventListener('cancel', event => {
       event.preventDefault();
       if (!PSA.DB.ocupado) limpiarForm();
