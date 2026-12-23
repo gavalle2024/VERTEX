@@ -2674,6 +2674,30 @@ window.probarReporteSemanalYZonaHoraria = async function () {
     documento.textContent.includes('Creación:') && documento.textContent.includes('Vencimiento:') &&
     documento.querySelector('.report-card-meta').textContent.includes(lista.nombre),
   'Las tarjetas activas conservan los datos principales y no reservan espacios para archivadas');
+  const temaReporteAnterior = document.documentElement.dataset.theme;
+  const luminanciaCSS = color => {
+    const canales = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(canal => {
+      canal /= 255;
+      return canal <= 0.04045 ? canal / 12.92 : ((canal + 0.055) / 1.055) ** 2.4;
+    });
+    return canales[0] * 0.2126 + canales[1] * 0.7152 + canales[2] * 0.0722;
+  };
+  try {
+    for (const tema of ['light', 'dark']) {
+      PSA.Tema.aplicar(tema, false);
+      const celda = documento.querySelector('.report-table td:nth-child(2)');
+      const fondo = getComputedStyle(celda.closest('.report-document')).backgroundColor;
+      const color = getComputedStyle(celda).color;
+      const luminanciaTexto = luminanciaCSS(color);
+      const luminanciaFondo = luminanciaCSS(fondo);
+      const contraste = (Math.max(luminanciaTexto, luminanciaFondo) + 0.05) /
+        (Math.min(luminanciaTexto, luminanciaFondo) + 0.05);
+      check(color === 'rgb(31, 41, 55)' && contraste >= 4.5 && /^\d+$/.test(celda.textContent.trim()),
+        `La cantidad de tarjetas conserva contraste ${contraste.toFixed(2)}:1 en tema ${tema}`);
+    }
+  } finally {
+    PSA.Tema.aplicar(temaReporteAnterior === 'dark' ? 'dark' : 'light', false);
+  }
   check(documento.textContent.includes('09:00') && documento.textContent.includes('12:00') &&
     documento.textContent.includes('21:00'),
   'El historial del reporte presenta los eventos UTC a la hora local de Buenos Aires');

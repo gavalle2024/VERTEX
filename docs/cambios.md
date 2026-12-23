@@ -4,6 +4,17 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 
 ---
 
+## [Sin publicar] — 2026-12-23
+
+### Contraste de cantidades del reporte
+- Causa raíz: `:root[data-theme="dark"] td` fijaba texto gris claro directamente en las celdas, que prevalecía sobre el color heredado oscuro del documento del reporte. Las celdas transparentes conservaban el papel blanco también al imprimir.
+- `css/styles.css`: `.report-document .report-table td:nth-child(2)` fija `#1F2937` únicamente a las celdas de cantidades de la columna «Tarjetas activas». El selector más específico prevalece en vista previa y en impresión; encabezados y otras tablas permanecen intactos.
+- Contraste WCAG calculado sobre el fondo blanco `#FFFFFF`: **14,68:1** (`#1F2937`), por encima del mínimo 4,5:1. Las mediciones de estilo computado dieron el mismo resultado en vista previa e impresión, con temas claro y oscuro.
+- **Archivos modificados:** `css/styles.css` y `docs/cambios.md`.
+- **Pruebas:** `probarReporteSemanalYZonaHoraria()` aprobó **31/31** en Edge y **31/31** en Chrome. `node --check tests/tableros.browser.js` y `git diff --check`: aprobados. Se comprobaron cantidades y contraste en la vista previa clara/oscura y estilos de impresión.
+- **PDF:** se generaron y analizaron PDFs sintéticos en ambos navegadores, con tema oscuro activo. Edge: con actividades **13 páginas / 73.246 bytes**, sin actividades **2 páginas / 45.925 bytes**. Chrome: con actividades **13 páginas / 73.232 bytes**, sin actividades **2 páginas / 45.911 bytes**. Ninguno tiene páginas vacías; la lectura de los streams PDF confirma el color `#1F2937` y el contenido esperado en ambos escenarios.
+- **Pendiente:** no se automatizó el diálogo nativo visible de «Guardar como PDF»; las salidas binarias se generaron con impresión PDF headless. Se usaron datos sintéticos y no se accedió a `db/vertex.db`.
+
 ## [Sin publicar] — 2026-12-04
 
 ### Corrección del reporte de tarjetas

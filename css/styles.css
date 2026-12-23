@@ -1162,6 +1162,7 @@ progress.bar-bg.project-progress-navy::-moz-progress-bar { background: var(--nav
 .report-metrics dd { margin: 4px 0 0; color: var(--report-heading); font-size: 19px; font-weight: 700; }
 .report-table { width: 100%; border-collapse: collapse; }
 .report-table th, .report-table td { padding: 6px 8px; border: 1px solid var(--report-border); text-align: left; }
+.report-document .report-table td:nth-child(2) { color: #1f2937; }
 .report-table th { color: var(--report-heading); background: var(--report-soft-strong); text-transform: none; letter-spacing: normal; white-space: normal; }
 .report-table thead { background: var(--report-soft-strong); }
 .report-card { margin: 10px 0; padding: 11px; border: 1px solid var(--report-border); border-left: 3px solid var(--report-card-accent); border-radius: 4px; break-inside: avoid-page; }
