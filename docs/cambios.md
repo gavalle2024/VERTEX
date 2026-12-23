@@ -6,6 +6,15 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es/) · Versionado semán
 
 ## [Sin publicar] — 2026-12-04
 
+### Corrección del reporte de tarjetas
+- El reporte filtra las tarjetas archivadas usando `tarjetas.archivada` antes de generar sus secciones y conteos; también excluye todas sus actividades. La exclusión no depende del nombre ni de la categoría de la lista, por lo que una tarjeta activa en una lista llamada «Archivadas» sigue incluida.
+- El nuevo checkbox **Incluir actividades de las tarjetas** aparece seleccionado por defecto. Al desactivarlo se omiten actividades, métricas derivadas de eventos y secciones vacías; cuando también se desactiva «Incluir tarjetas sin actividad registrada», no se consulta el historial. Las tarjetas activas y sus datos principales permanecen en ambos escenarios.
+- Se agrega fecha de creación disponible. El esquema actual no contiene un campo de criterios para tarjetas; no se inventó ni se añadió un cambio de esquema.
+- **Archivos modificados:** `index.html`, `js/reporte-tablero.js`, `tests/tableros.browser.js`, `docs/reporte-semanal.md` y `docs/cambios.md`.
+- **Pruebas:** `probarReporteSemanalYZonaHoraria()` aprobó **29/29** comprobaciones en Edge. SQLite sintético cubrió exclusión de tarjetas/actividades archivadas, una tarjeta activa en lista «Archivadas», checkbox por defecto y ambos estados, fechas y orden cronológico, información principal, no consulta al desactivar ambas opciones y ausencia de escrituras. Se generaron PDFs reales sintéticos: con actividades, **13 páginas / 72.219 bytes**; sin actividades, **2 páginas / 45.408 bytes**. `pypdf` confirmó texto en todas las páginas, tarjetas activas presentes, contenido archivado ausente y ausencia de actividades en la variante desactivada.
+- **Regresiones:** teclado (Espacio), formulario a 390 px, tema claro/oscuro y flujo de vista previa/impresión directa comprobados. `node --check js/reporte-tablero.js`, `node --check tests/tableros.browser.js`, `node --test tests/db.test.cjs` (**115/115**) y `git diff --check`: aprobados.
+- **Pendiente:** comprobar manualmente el diálogo nativo visible «Guardar como PDF» en Chrome/Edge; la salida binaria se generó con Edge headless. Todas las pruebas emplearon SQLite sintético; no se accedió ni modificó `db/vertex.db`.
+
 ### Descripción y tecnologías de proyectos
 - La ficha de creación/edición incorpora **Descripción** y **Tecnologías principales**, campos opcionales de texto libre multilínea. El formulario elimina espacios exteriores y conserva el contenido y los saltos internos; ambos se pueden editar o vaciar. Para no ampliar una tabla ya extensa se consultan en la ficha; también se incluyen en el CSV.
 - `proyectos.descripcion TEXT NOT NULL DEFAULT ''` ya existía y conserva sus valores. La migración incremental **6 → 7** agrega únicamente `tecnologias_principales TEXT NOT NULL DEFAULT ''`, sin límite adicional de longitud, índices ni relaciones nuevos. Los proyectos anteriores reciben texto vacío; consentimiento, respaldo exacto, rollback y escritura confirmada siguen el mecanismo existente. Las llamadas antiguas de `saveProyecto` que omiten estos campos no los borran al editar.

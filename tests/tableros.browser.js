@@ -2503,9 +2503,21 @@ window.probarReporteSemanalYZonaHoraria = async function () {
   const etiqueta = await PSA.Trabajo.guardarEtiqueta({ nombre: 'Etiqueta sintética', color: '#336699' });
   const tarjeta = await PSA.Trabajo.guardarTarjeta({
     lista_id: lista.id, titulo: 'Tarjeta <img src=x onerror=alert(1)>',
-    descripcion: 'Descripción de prueba', responsables: [responsable], etiquetas: [etiqueta]
+    descripcion: 'Descripción de prueba', inicio: PSA.fechaActualBuenosAires(),
+    vencimiento: PSA.fechaActualBuenosAires(), responsables: [responsable], etiquetas: [etiqueta]
   });
   const sinActividad = await PSA.Trabajo.guardarTarjeta({ lista_id: lista.id, titulo: 'Tarjeta sin actividad' });
+  const listaArchivadas = await PSA.Trabajo.guardarLista({
+    tablero_id: tablero, nombre: 'Archivadas', categoria: 'pendiente'
+  });
+  const tarjetaEnListaArchivadas = await PSA.Trabajo.guardarTarjeta({
+    lista_id: listaArchivadas, titulo: 'Tarjeta activa en lista Archivadas'
+  });
+  const tarjetaArchivada = await PSA.Trabajo.guardarTarjeta({
+    lista_id: lista.id, titulo: 'NO INCLUIR TARJETA ARCHIVADA',
+    descripcion: 'NO INCLUIR DESCRIPCIÓN ARCHIVADA'
+  });
+  await PSA.Trabajo.archivar('tarjeta', tarjetaArchivada, true);
   const otroTablero = await PSA.Trabajo.guardarTablero({ proyecto_id: proyecto.id, nombre: 'Otro tablero' });
   const otraLista = PSA.Trabajo.getListas(otroTablero).find(item => !item.archivado);
   const otraTarjeta = await PSA.Trabajo.guardarTarjeta({
@@ -2539,6 +2551,11 @@ window.probarReporteSemanalYZonaHoraria = async function () {
       VALUES (?,?,?,?,?,?,?,?)`,
     [proyecto.id, tablero, tarjeta, 'Tarjeta sintética', 'nota_limite',
       'MARCA_LIMITE_INCLUIDA', 'Prueba', `${desde}T03:00:00.000Z`]);
+    tx.run(`INSERT INTO actividad
+      (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
+      VALUES (?,?,?,?,?,?,?,?)`,
+    [proyecto.id, tablero, tarjetaArchivada, 'NO INCLUIR TARJETA ARCHIVADA',
+      'nota_archivada', 'NO INCLUIR ACTIVIDAD ARCHIVADA', 'Prueba', `${desde}T12:30:00.000Z`]);
     for (let indice = 0; indice < 205; indice++) {
       tx.run(`INSERT INTO actividad
         (proyecto_id,tablero_id,tarjeta_id,tarjeta_titulo,tipo,detalle,actor,created_at)
@@ -2583,7 +2600,9 @@ window.probarReporteSemanalYZonaHoraria = async function () {
   const selectorTablero = document.getElementById('reporte-tablero');
   const fechaDesde = document.getElementById('reporte-desde');
   const fechaHasta = document.getElementById('reporte-hasta');
+  const incluirActividades = document.getElementById('reporte-incluir-actividades');
   const botonPDF = document.getElementById('reporte-pdf');
+  check(incluirActividades.checked, 'El checkbox de actividades aparece seleccionado por defecto');
   selectorTablero.value = '';
   selectorTablero.dispatchEvent(new Event('input', { bubbles: true }));
   check(botonPDF.disabled, 'El botón de impresión queda deshabilitado sin tablero seleccionado');
@@ -2645,20 +2664,70 @@ window.probarReporteSemanalYZonaHoraria = async function () {
     documento.textContent.includes('Seguimiento sintético relevante') &&
     documento.textContent.includes('Distribución actual por etapa'),
   'El reporte incluye datos relacionados de tarjeta, seguimiento y distribución actual');
+  check(documento.textContent.includes('Tarjeta sin actividad') &&
+    documento.textContent.includes('Tarjeta activa en lista Archivadas') &&
+    documento.textContent.includes('NO INCLUIR TARJETA ARCHIVADA') === false &&
+    !documento.textContent.includes('NO INCLUIR DESCRIPCIÓN ARCHIVADA') &&
+    !documento.textContent.includes('NO INCLUIR ACTIVIDAD ARCHIVADA'),
+  'El reporte incluye todas las tarjetas activas, aun en una lista llamada Archivadas, y excluye toda tarjeta y actividad archivada');
+  check(documento.querySelectorAll('.report-card').length === 3 &&
+    documento.textContent.includes('Creación:') && documento.textContent.includes('Vencimiento:') &&
+    documento.querySelector('.report-card-meta').textContent.includes(lista.nombre),
+  'Las tarjetas activas conservan los datos principales y no reservan espacios para archivadas');
   check(documento.textContent.includes('09:00') && documento.textContent.includes('12:00') &&
     documento.textContent.includes('21:00'),
   'El historial del reporte presenta los eventos UTC a la hora local de Buenos Aires');
+  check(Array.from(documento.querySelectorAll('.report-card')).every(tarjetaDOM => {
+    const fechas = Array.from(tarjetaDOM.querySelectorAll('.report-event-heading time'))
+      .map(elemento => elemento.getAttribute('datetime'));
+    return fechas.every((fecha, indice) => indice === 0 || fecha >= fechas[indice - 1]);
+  }), 'Las actividades de cada tarjeta se presentan en orden cronológico bajo su tarjeta');
   check(!documento.querySelector('img, script') && documento.textContent.includes('<img src=x onerror=alert(1)>'),
     'Los datos de usuario se representan escapados en el documento');
   check(document.getElementById('reporte-documento-impresion').hidden &&
     document.getElementById('reporte-documento-impresion').textContent === documento.textContent,
   'El documento de impresión coincide con la vista previa y permanece oculto en pantalla');
-  check(!documento.textContent.includes('Tarjeta sin actividad'),
-    'La lista opcional de tarjetas sin actividad queda excluida por defecto');
+  check(!documento.querySelector('.report-no-activity'),
+    'La lista adicional de tarjetas sin actividad queda excluida por defecto, sin ocultar la tarjeta principal');
+  const estadoAntesReporte = JSON.stringify({
+    tarjetas: PSA.DB.consultar('SELECT id,titulo,archivada,updated_at FROM tarjetas ORDER BY id'),
+    actividad: PSA.DB.consultar('SELECT id,tarjeta_id,detalle,created_at FROM actividad ORDER BY id')
+  });
+  const obtenerActividadOriginal = PSA.Trabajo.getActividad;
+  let consultasActividad = 0;
+  PSA.Trabajo.getActividad = function (...argumentos) {
+    consultasActividad++;
+    return obtenerActividadOriginal.apply(this, argumentos);
+  };
+  try {
+    incluirActividades.checked = false;
+    incluirActividades.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('reporte-vista-previa').click();
+    const documentoSinActividades = document.getElementById('reporte-documento');
+    check(consultasActividad === 0,
+      'Con actividades y tarjetas sin actividad excluidas no se consulta el historial');
+    check(documentoSinActividades.textContent.includes('Tarjeta <img src=x onerror=alert(1)>') &&
+      documentoSinActividades.textContent.includes('Tarjeta sin actividad') &&
+      documentoSinActividades.textContent.includes('Tarjeta activa en lista Archivadas') &&
+      !documentoSinActividades.textContent.includes('MARCA_PAGINACION_000') &&
+      !documentoSinActividades.textContent.includes('Actividad del período') &&
+      !documentoSinActividades.textContent.includes('Otras actividades del tablero') &&
+      !documentoSinActividades.querySelector('.report-events'),
+    'Sin actividades se mantiene toda la información principal y se omiten eventos y secciones vacías');
+    check(JSON.stringify({
+      tarjetas: PSA.DB.consultar('SELECT id,titulo,archivada,updated_at FROM tarjetas ORDER BY id'),
+      actividad: PSA.DB.consultar('SELECT id,tarjeta_id,detalle,created_at FROM actividad ORDER BY id')
+    }) === estadoAntesReporte, 'Ambas variantes del reporte dejan intactos los registros SQLite sintéticos');
+  } finally {
+    PSA.Trabajo.getActividad = obtenerActividadOriginal;
+    incluirActividades.checked = true;
+    incluirActividades.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   document.getElementById('reporte-sin-actividad').checked = true;
   document.getElementById('reporte-sin-actividad').dispatchEvent(new Event('input', { bubbles: true }));
   document.getElementById('reporte-vista-previa').click();
-  check(document.getElementById('reporte-documento').textContent.includes('Tarjeta sin actividad'),
+  check(document.getElementById('reporte-documento').querySelector('.report-no-activity')
+    ?.textContent.includes('Tarjeta sin actividad'),
     'La sección de tarjetas sin actividad se incorpora solo cuando se solicita');
 
   let impresiones = 0;

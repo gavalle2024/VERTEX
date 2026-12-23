@@ -2,22 +2,25 @@
 
 ## Alcance
 
-Desde el detalle de un tablero, **Reporte semanal / PDF** abre un diálogo para elegir el tablero, un rango de fechas y si se deben incluir las tarjetas sin actividad registrada. **Semana actual** configura de lunes a domingo según `America/Argentina/Buenos_Aires`. La vista previa es opcional: **Imprimir / Guardar como PDF** genera el informe y abre directamente el diálogo nativo. La aplicación no descarga ni guarda el PDF automáticamente.
+Desde el detalle de un tablero, **Reporte semanal / PDF** abre un diálogo para elegir el tablero, un rango de fechas, si se deben incluir las tarjetas sin actividad registrada y si se deben incluir las actividades de tarjetas. La opción **Incluir actividades de las tarjetas** aparece seleccionada al abrir el diálogo y solo afecta la generación actual. **Semana actual** configura de lunes a domingo según `America/Argentina/Buenos_Aires`. La vista previa es opcional: **Imprimir / Guardar como PDF** genera el informe y abre directamente el diálogo nativo. La aplicación no descarga ni guarda el PDF automáticamente.
 
 El documento incluye:
 
 - Proyecto, tablero, período, hora de generación y zona horaria.
 - **Estado operativo actual al momento de generar el reporte**, con motivo actual en pausa/detención. No representa necesariamente el estado de todo el período. Los cambios operativos del período se presentan como actividades del tablero con sus snapshots y horarios, no como cambios de tarjetas.
-- Resumen de tarjetas actuales, eventos registrados, tarjetas creadas/modificadas, tarjetas con seguimiento y tarjetas marcadas completadas durante el período.
-- Distribución actual por etapa, con cantidades activas y archivadas.
-- Tarjetas vinculadas a eventos del período, agrupadas por su etapa actual, con descripción, fechas, responsables, etiquetas, prioridad, estado, actor/origen registrado y cronología.
+- Solo tarjetas activas (`tarjetas.archivada = 0`), con título, descripción, fecha de creación disponible, fechas de inicio/vencimiento, observaciones, responsables, etiquetas, prioridad, estado y etapa actual.
+- Resumen de tarjetas activas y, si se incluyen actividades, eventos registrados, tarjetas creadas/modificadas, tarjetas con seguimiento y tarjetas marcadas completadas durante el período.
+- Distribución actual por etapa con cantidades de tarjetas activas.
+- Actividades de tarjetas activas del período, agrupadas bajo su tarjeta y etapa actual, con actor/origen y cronología. Las actividades de tarjetas archivadas no se muestran. Sin actividad se conserva la información principal de todas las tarjetas activas y se omiten las secciones de actividad.
 - Actividad de tablero sin una tarjeta relacionada y, opcionalmente, las tarjetas que no tienen eventos vinculados dentro del rango.
 
 Las cantidades de acciones se calculan a partir de eventos persistidos; no equivalen a una reconstrucción inferida del estado histórico. El detalle se agrupa usando la etapa actual de cada tarjeta. El historial existente solo contiene las operaciones que VERTEX registró; la ausencia de eventos no demuestra que una tarjeta no haya tenido actividad antes de que existiera el registro.
 
 ## Datos y consulta
 
-La vista utiliza `PSA.Trabajo.getTableros()`, `getListas()`, `getTarjetas()`, `getActividad()` y `PSA.DB.getProyectos()`. No ejecuta SQL desde la UI, no hace consultas de actividad por cada tarjeta y no modifica las entidades. `getActividad()` se consume en todas sus páginas de hasta 200 filas, limitado al tablero elegido; luego los eventos se filtran por el día calendario de Buenos Aires y se ordenan cronológicamente.
+La vista utiliza `PSA.Trabajo.getTableros()`, `getListas()`, `getTarjetas()`, `getActividad()` y `PSA.DB.getProyectos()`. No ejecuta SQL desde la UI, no hace consultas de actividad por cada tarjeta y no modifica las entidades. La lista se filtra por el indicador real `tarjetas.archivada`, nunca por el nombre ni la categoría de una lista; también se filtran las actividades para que solo los IDs de tarjetas activas puedan asociarse a una tarjeta del reporte. `getActividad()` se consume en todas sus páginas de hasta 200 filas, limitado al tablero elegido; luego los eventos se filtran por el día calendario de Buenos Aires y se ordenan cronológicamente. Si se desactivan las actividades y también las tarjetas sin actividad, no se consulta `getActividad()`.
+
+No existe actualmente un campo ni una tabla de criterios asociados a tarjetas en el esquema SQLite, por lo que el reporte no inventa ni deriva criterios. Se conservan los campos principales disponibles en el modelo.
 
 Los eventos de seguimiento presentan el snapshot disponible en el evento: tipo, fecha, estado, vencimiento y descripción cuando existen. La atribución reproduce el campo `actor` de SQLite; la aplicación no autentica usuarios ni inventa nombres. Las descripciones y demás datos dinámicos se escapan antes de formar el documento.
 
@@ -44,6 +47,19 @@ El encabezado de impresión muestra el nombre del tablero y el rango mediante el
 - `css/styles.css`: diálogo, vista previa, impresión A4, paginación y numeración.
 - `tests/tableros.browser.js`: regresión con base sintética para límites de medianoche en BA, paginación mayor a 200 eventos, aislamiento por tablero, escape HTML, sección opcional y llamada a imprimir.
 - `AGENTS.md`, `docs/arquitectura.md` y `docs/cambios.md`: estructura del módulo y decisiones documentadas.
+
+### Exclusión de tarjetas archivadas y selección de actividades (2026-12-23)
+
+- Causa: el reporte incluía todas las tarjetas del tablero y solo separaba archivadas para un conteo; las archivadas podían reaparecer en el detalle o en «Otras actividades». Además, siempre consultaba la actividad y el formulario solo permitía incluir/excluir tarjetas sin actividad.
+- Ahora se filtran las tarjetas archivadas desde la colección de datos; todas las secciones y cantidades de tarjetas usan solo activas. Sus IDs no se admiten al agrupar actividades. Una tarjeta activa en una lista llamada «Archivadas» se conserva.
+- El checkbox **Incluir actividades de las tarjetas** está activado por defecto. Desactivado, omite historiales, actividades generales del tablero, métricas dependientes de eventos y el aviso de historial. Si también está desactivada la lista opcional de tarjetas sin actividad, no se consulta el historial.
+- Todas las tarjetas activas se presentan aunque no tengan eventos, con sus datos principales. No se crean encabezados de actividad por tarjeta cuando no hay eventos. Se conserva el selector preexistente de tarjetas sin actividad.
+- La fecha de creación (`created_at`) se presenta cuando está disponible. No se agregó «criterios»: el esquema actual no modela ese dato.
+- **Archivos modificados:** `index.html`, `js/reporte-tablero.js`, `tests/tableros.browser.js`, `docs/reporte-semanal.md` y `docs/cambios.md`.
+- **Pruebas específicas:** se amplió `probarReporteSemanalYZonaHoraria()` con datos SQLite sintéticos para tarjetas activas/archivadas, actividad dentro del período, actividad archivada, lista llamada «Archivadas», estado predeterminado del checkbox, orden cronológico, fechas visibles, no consulta al desactivar ambas opciones y comparación de registros antes/después.
+- **Resultados:** `probarReporteSemanalYZonaHoraria()` aprobó **29/29** comprobaciones en Edge. Se generaron PDFs sintéticos reales con Edge headless mediante Playwright: con actividades, **13 páginas / 72.219 bytes**; sin actividades, **2 páginas / 45.408 bytes**. `pypdf` confirmó que todas las páginas contienen texto, que ambos documentos conservan tarjetas activas y que ninguno contiene tarjetas archivadas; el PDF sin actividades tampoco contiene eventos ni encabezados de actividad. Se comprobó teclado con Espacio, formulario de una columna a 390 px y colores distintos en temas claro/oscuro.
+- `node --check js/reporte-tablero.js`, `node --check tests/tableros.browser.js`, `node --test tests/db.test.cjs` (**115/115**) y `git diff --check`: aprobados. Se compararon tarjetas y actividad SQLite sintéticas antes/después de generar ambos modos; no hubo modificaciones.
+- **Pendiente:** revisar manualmente el diálogo nativo visible de «Guardar como PDF» en Chrome/Edge. Los PDFs se generaron directamente desde Chromium headless; no se automatizó ese diálogo. No se accedió ni modificó `db/vertex.db`.
 
 **Implementación original del reporte:** no alteró tablas, columnas, restricciones, claves, índices, datos ni versión de esquema. La incorporación posterior del estado operativo utiliza las columnas del esquema 6, documentadas en [migraciones.md](migraciones.md); no las modifica al generar el informe. No se abrió ni utilizó `db/vertex.db`; las pruebas del navegador usaron una base SQLite sintética en memoria y handles simulados.
 

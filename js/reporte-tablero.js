@@ -129,7 +129,7 @@
     return detalleSeguimiento ? `${resumen} ${detalleSeguimiento}` : resumen;
   }
 
-  function _tarjetaHTML(tarjeta, lista, eventos) {
+  function _tarjetaHTML(tarjeta, lista, eventos, incluirActividades) {
     const estado = [
       tarjeta.completada ? 'Completada' : 'Pendiente',
       tarjeta.archivada ? 'Archivada' : 'Activa'
@@ -142,16 +142,17 @@
     const observaciones = tarjeta.observaciones
       ? `<p class="report-copy"><strong>Observaciones:</strong> ${e(tarjeta.observaciones)}</p>` : '';
     const fechas = [
+      tarjeta.created_at && `Creación: ${e(PSA.formatFechaHora(tarjeta.created_at))}`,
       tarjeta.inicio && `Inicio: ${e(PSA.formatFecha(tarjeta.inicio))}`,
       tarjeta.vencimiento && `Vencimiento: ${e(PSA.formatFecha(tarjeta.vencimiento))}`
     ].filter(Boolean).join(' · ');
-    const historial = eventos.length
-      ? `<ol class="report-events">${eventos.map(evento => `<li>
+    const historial = incluirActividades && eventos.length
+      ? `<h5>Actividad del período</h5><ol class="report-events">${eventos.map(evento => `<li>
           <div class="report-event-heading"><strong>${e(_textoActividad(evento))}</strong>
             <time datetime="${e(evento.created_at)}">${e(PSA.formatFechaHora(evento.created_at))}</time></div>
           <p>Origen registrado: ${e(evento.actor || 'No registrado')}</p>
         </li>`).join('')}</ol>`
-      : '<p>No se registraron eventos para esta tarjeta en el período.</p>';
+      : '';
     return `<article class="report-card">
       <h4>${e(tarjeta.titulo || 'Tarjeta sin título')}</h4>
       <p class="report-card-meta">${e(lista ? lista.nombre : 'Etapa no disponible')} · ${e(prioridad)} · ${e(estado)}</p>
@@ -159,27 +160,33 @@
       <p><strong>Etiquetas:</strong> ${e(etiquetas)}</p>
       ${fechas ? `<p>${fechas}</p>` : ''}
       ${descripcion}${observaciones}
-      <h5>Actividad del período</h5>${historial}
+      ${historial}
     </article>`;
   }
 
-  function _armarDocumento(tableroId, periodo, incluirSinActividad) {
+  function _armarDocumento(tableroId, periodo, incluirSinActividad, incluirActividades) {
     const tablero = PSA.Trabajo.getTableros().find(item => item.id === tableroId);
     if (!tablero) throw new Error('El tablero seleccionado ya no está disponible.');
     const proyecto = PSA.DB.getProyectos().find(item => item.id === tablero.proyecto_id);
     const listas = PSA.Trabajo.getListas(tableroId);
-    const tarjetas = PSA.Trabajo.getTarjetas().filter(item => item.tablero_id === tableroId);
-    const eventosPeriodo = _actividadCompleta(tableroId).filter(evento => {
-      const fecha = PSA.fechaEnBuenosAires(evento.created_at);
-      return fecha >= periodo.desde && fecha <= periodo.hasta;
-    }).sort((a, b) => _instante(a.created_at) - _instante(b.created_at) || a.id - b.id);
+    const tarjetas = PSA.Trabajo.getTarjetas().filter(item =>
+      item.tablero_id === tableroId && !item.archivada);
     const tarjetasPorId = new Map(tarjetas.map(tarjeta => [tarjeta.id, tarjeta]));
+    const eventosLeidos = incluirActividades || incluirSinActividad
+      ? _actividadCompleta(tableroId).filter(evento => {
+        const fecha = PSA.fechaEnBuenosAires(evento.created_at);
+        return fecha >= periodo.desde && fecha <= periodo.hasta;
+      }).sort((a, b) => _instante(a.created_at) - _instante(b.created_at) || a.id - b.id)
+      : [];
+    const eventosTarjetaPeriodo = eventosLeidos.filter(evento =>
+      evento.tarjeta_id && tarjetasPorId.has(evento.tarjeta_id));
+    const eventosPeriodo = incluirActividades
+      ? eventosLeidos.filter(evento => !evento.tarjeta_id || tarjetasPorId.has(evento.tarjeta_id))
+      : [];
     const eventosTarjeta = new Map();
-    for (const evento of eventosPeriodo) {
-      if (evento.tarjeta_id && tarjetasPorId.has(evento.tarjeta_id)) {
-        if (!eventosTarjeta.has(evento.tarjeta_id)) eventosTarjeta.set(evento.tarjeta_id, []);
-        eventosTarjeta.get(evento.tarjeta_id).push(evento);
-      }
+    for (const evento of eventosTarjetaPeriodo) {
+      if (!eventosTarjeta.has(evento.tarjeta_id)) eventosTarjeta.set(evento.tarjeta_id, []);
+      eventosTarjeta.get(evento.tarjeta_id).push(evento);
     }
 
     const tarjetasCreadas = new Set(eventosPeriodo
@@ -209,25 +216,22 @@
             : '<p>No hay tarjetas sin actividad registrada durante este período.</p>'}
         </section>` : '';
     const etapasHTML = listas.map(lista => {
-      const deEtapa = tarjetas.filter(tarjeta => tarjeta.lista_id === lista.id);
-      const activas = deEtapa.filter(tarjeta => !tarjeta.archivada).length;
-      return `<tr><th scope="row">${e(lista.nombre)}${lista.archivado ? ' · Archivada' : ''}</th>
-        <td>${deEtapa.length}</td><td>${activas}</td><td>${deEtapa.length - activas}</td></tr>`;
-    }).join('') || '<tr><td colspan="4">No hay etapas en este tablero.</td></tr>';
+      const activas = tarjetas.filter(tarjeta => tarjeta.lista_id === lista.id).length;
+      return `<tr><th scope="row">${e(lista.nombre)}</th><td>${activas}</td></tr>`;
+    }).join('') || '<tr><td colspan="2">No hay etapas en este tablero.</td></tr>';
     const detalleHTML = listas.map(lista => {
-      const conActividad = tarjetas.filter(tarjeta =>
-        tarjeta.lista_id === lista.id && eventosTarjeta.has(tarjeta.id));
-      if (!conActividad.length) return '';
+      const deEtapa = tarjetas.filter(tarjeta => tarjeta.lista_id === lista.id);
+      if (!deEtapa.length) return '';
       return `<section class="report-section">
-        <h3>${e(lista.nombre)}${lista.archivado ? ' · Archivada' : ''}</h3>
-        ${conActividad.map(tarjeta => _tarjetaHTML(
-          tarjeta, lista, eventosTarjeta.get(tarjeta.id)
+        <h3>${e(lista.nombre)}</h3>
+        ${deEtapa.map(tarjeta => _tarjetaHTML(
+          tarjeta, lista, eventosTarjeta.get(tarjeta.id) || [], incluirActividades
         )).join('')}
       </section>`;
     }).join('');
-    const eventosNoTarjeta = eventosPeriodo.filter(evento =>
-      !evento.tarjeta_id || !tarjetasPorId.has(evento.tarjeta_id));
-    const eventosGeneral = eventosNoTarjeta.length
+    const eventosNoTarjeta = incluirActividades ? eventosPeriodo.filter(evento =>
+      !evento.tarjeta_id || !tarjetasPorId.has(evento.tarjeta_id)) : [];
+    const eventosGeneral = incluirActividades && eventosNoTarjeta.length
       ? `<section class="report-section">
           <h2>Otras actividades del tablero</h2>
           <ol class="report-events">${eventosNoTarjeta.map(evento => `<li>
@@ -236,7 +240,9 @@
             <p>${e(evento.tarjeta_titulo || evento.actor || evento.tipo)}</p>
           </li>`).join('')}</ol>
         </section>` : '';
-    const avisoHistorial = '<p class="report-disclaimer">Este informe refleja únicamente los eventos conservados en el historial de VERTEX. No infiere acciones anteriores a su registro ni cambios que no hayan generado un evento.</p>';
+    const avisoHistorial = incluirActividades
+      ? '<p class="report-disclaimer">Este informe refleja únicamente los eventos conservados en el historial de VERTEX. No infiere acciones anteriores a su registro ni cambios que no hayan generado un evento.</p>'
+      : '';
 
     return `<header class="report-header">
       <p class="report-brand">VERTEX · Gestión de proyectos</p>
@@ -252,24 +258,24 @@
     <section class="report-section">
       <h2>Resumen ejecutivo</h2>
       <dl class="report-metrics">
-        <div><dt>Tarjetas actuales</dt><dd>${tarjetas.length}</dd></div>
-        <div><dt>Tarjetas activas</dt><dd>${tarjetas.filter(tarjeta => !tarjeta.archivada).length}</dd></div>
-        <div><dt>Eventos registrados</dt><dd>${eventosPeriodo.length}</dd></div>
-        <div><dt>Tarjetas creadas</dt><dd>${tarjetasCreadas.size}</dd></div>
-        <div><dt>Tarjetas con cambios</dt><dd>${tarjetasModificadas.size}</dd></div>
-        <div><dt>Tarjetas con seguimiento</dt><dd>${tarjetasSeguimiento.size}</dd></div>
-        <div><dt>Marcadas completadas</dt><dd>${tarjetasCompletadas.size}</dd></div>
+        <div><dt>Tarjetas activas</dt><dd>${tarjetas.length}</dd></div>
+        ${incluirActividades ? `
+          <div><dt>Eventos registrados</dt><dd>${eventosPeriodo.length}</dd></div>
+          <div><dt>Tarjetas creadas</dt><dd>${tarjetasCreadas.size}</dd></div>
+          <div><dt>Tarjetas con cambios</dt><dd>${tarjetasModificadas.size}</dd></div>
+          <div><dt>Tarjetas con seguimiento</dt><dd>${tarjetasSeguimiento.size}</dd></div>
+          <div><dt>Marcadas completadas</dt><dd>${tarjetasCompletadas.size}</dd></div>` : ''}
       </dl>
     </section>
     <section class="report-section">
       <h2>Distribución actual por etapa</h2>
       <table class="report-table"><thead><tr><th scope="col">Etapa</th>
-        <th scope="col">Total</th><th scope="col">Activas</th><th scope="col">Archivadas</th>
+        <th scope="col">Tarjetas activas</th>
       </tr></thead><tbody>${etapasHTML}</tbody></table>
     </section>
     <section class="report-section">
-      <h2>Tarjetas con actividad en el período</h2>
-      ${detalleHTML || '<p>No se encontraron eventos vinculados a tarjetas en el período seleccionado.</p>'}
+      <h2>Tarjetas activas del tablero</h2>
+      ${detalleHTML || '<p>No hay tarjetas activas en este tablero.</p>'}
     </section>
     ${eventosGeneral}${sinActividadHTML}${avisoHistorial}
     <footer class="report-footer">VERTEX · Reporte generado en hora de Buenos Aires</footer>`;
@@ -303,6 +309,7 @@
       $('reporte-desde').value = semana.desde;
       $('reporte-hasta').value = semana.hasta;
       $('reporte-sin-actividad').checked = false;
+      $('reporte-incluir-actividades').checked = true;
       $('reporte-error').textContent = '';
       _invalidarDocumento();
       if (!$('reporte-dialog').open) $('reporte-dialog').showModal();
@@ -320,7 +327,8 @@
       const tableroId = $('reporte-tablero').value;
       if (!tableroId) throw new Error('Seleccione un tablero.');
       const periodo = _leerPeriodo();
-      const documento = _armarDocumento(tableroId, periodo, $('reporte-sin-actividad').checked);
+      const documento = _armarDocumento(tableroId, periodo, $('reporte-sin-actividad').checked,
+        $('reporte-incluir-actividades').checked);
       $('reporte-documento').innerHTML = documento;
       $('reporte-documento-impresion').innerHTML = documento;
       $('reporte-documento').hidden = !mostrarVistaPrevia;
@@ -378,13 +386,13 @@
       tituloAnterior = '';
     });
     $('reporte-dialog').addEventListener('input', event => {
-      if (event.target.matches('#reporte-tablero, #reporte-desde, #reporte-hasta, #reporte-sin-actividad')) {
+      if (event.target.matches('#reporte-tablero, #reporte-desde, #reporte-hasta, #reporte-sin-actividad, #reporte-incluir-actividades')) {
         _invalidarDocumento();
         _actualizarEstadoFormulario();
       }
     });
     $('reporte-dialog').addEventListener('change', event => {
-      if (event.target.matches('#reporte-tablero, #reporte-desde, #reporte-hasta')) {
+      if (event.target.matches('#reporte-tablero, #reporte-desde, #reporte-hasta, #reporte-sin-actividad, #reporte-incluir-actividades')) {
         _invalidarDocumento();
         _actualizarEstadoFormulario();
       }
